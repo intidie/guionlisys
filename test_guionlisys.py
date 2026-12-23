@@ -1,0 +1,121 @@
+"""python -m unittest  (no usa internet ni claves reales)"""
+import base64
+import io
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import requests
+from PIL import Image
+
+import guionlisys as g
+
+IDEA = {"titulo": "La pecera", "gancho": "Hackearon un casino por la pecera",
+        "premisa": 'Entraron por el "termómetro"; nadie lo vio.', "tecnico": "t", "giro": "g", "polemica": "p",
+        "pregunta": "¿sí o no?", "verificar": "v", "origen": "entrada"}
+
+
+def reply(status=200, content=None):
+    r = mock.Mock(status_code=status)
+    r.json.return_value = {"choices": [{"message": {"content": content}}]}
+    return r
+
+
+GOOD = json.dumps({"ideas": [IDEA]})
+
+
+class Tests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = Path(tmp.name)
+        for name, value in {"ENV_FILE": self.dir / ".env", "DATA": self.dir / "d", "ULTIMAS": self.dir / "d/u.json",
+                            "HISTORIAL": self.dir / "d/h.jsonl"}.items():
+            p = mock.patch.object(g, name, value)
+            p.start()
+            self.addCleanup(p.stop)
+        p = mock.patch.dict("os.environ")
+        p.start()
+        self.addCleanup(p.stop)
+        for key in g.KEYS:
+            g.os.environ.pop(key, None)
+
+    def with_keys(self):
+        g.ENV_FILE.write_text("GEMINI_API_KEY=a\nGROQ_API_KEY=b\n", encoding="utf-8")
+
+    def test_import_only_needed_keys(self):
+        other = self.dir / "otro.env"
+        other.write_text('# x\nGEMINI_API_KEY="abc"\nGIPHY_API_KEY=no\nGROQ_API_KEY=\n', encoding="utf-8")
+        self.assertEqual(g.import_keys(other), ["GEMINI_API_KEY"])
+        self.assertEqual(g.ENV_FILE.read_text(), "GEMINI_API_KEY=abc\n")
+
+    def test_no_keys(self):
+        with self.assertRaisesRegex(g.GuionlisysError, "claves"):
+            g.ask_ideas(g.text_entry("hola"))
+
+    def test_falls_back_until_one_works(self):
+        self.with_keys()
+        with mock.patch.object(g.requests, "post", side_effect=[reply(429), requests.Timeout(),
+                                                                reply(content="<think>{no}</think>")]) as post:
+            with self.assertRaisesRegex(g.GuionlisysError, "límite gratuito[\\s\\S]*tardó[\\s\\S]*no se entiende"):
+                g.ask_ideas(g.text_entry("hola"))
+            self.assertEqual(post.call_count, 3)
+        with mock.patch.object(g.requests, "post", side_effect=[reply(500), reply(content=f"```json\n{GOOD}\n```")]):
+            self.assertEqual(g.ask_ideas(g.text_entry("hola")), [IDEA])
+
+    def test_image_goes_reduced_without_metadata_to_vision_model(self):
+        g.ENV_FILE.write_text("GROQ_API_KEY=b\n", encoding="utf-8")
+        path = self.dir / "foto.jpg"
+        exif = Image.Exif()
+        exif[0x010E] = "SECRETO"
+        Image.new("RGB", (4000, 2000), "red").save(path, exif=exif)
+        with mock.patch.object(g.requests, "post", return_value=reply(content=GOOD)) as post:
+            g.ask_ideas(g.image_entry(path, "nota"))
+        body = post.call_args.kwargs["json"]
+        self.assertEqual(body["model"], "qwen/qwen3.8-27b")
+        text, image = body["messages"][1]["content"]
+        self.assertIn("nota", text["text"])
+        raw = base64.b64decode(image["image_url"]["url"].split(",")[1])
+        self.assertNotIn(b"SECRETO", raw)
+        self.assertEqual(Image.open(io.BytesIO(raw)).size, (1536, 768))
+
+    def test_bad_inputs(self):
+        fake = self.dir / "x.png"
+        fake.write_text("no soy imagen")
+        with self.assertRaises(g.GuionlisysError):
+            g.image_entry(fake)
+        with self.assertRaisesRegex(g.GuionlisysError, "enlaces"):
+            g.text_entry("https://x.com/a/status/1")
+        self.assertIsNone(g.as_image_path("a" * 5000 + ".png"))
+        self.assertEqual(g.as_image_path(f"& '{fake}'"), fake)
+
+    def test_prompt_is_one_idea_for_the_skill(self):
+        batch = {"ruta": "C:/foto.png", "ideas": [{**IDEA, "origen": "memoria"}]}
+        prompt = g.skill_prompt(batch, 1)
+        self.assertIn('"La pecera: Entraron por el termómetro, nadie lo vio."', prompt)
+        self.assertEqual(prompt.count('"'), 2)
+        self.assertIn("Confirma primero", prompt)
+        self.assertIn("imagen adjunta (1)", prompt)
+        for number in (0, 2):
+            with self.assertRaises(g.GuionlisysError):
+                g.skill_prompt(batch, number)
+
+    def test_unknown_origin_counts_as_memory(self):
+        self.assertEqual(g.parse_ideas(json.dumps({"ideas": [{**IDEA, "origen": "?"}]}))[0]["origen"], "memoria")
+
+    def test_interactive_session(self):
+        self.with_keys()
+        lines = iter(["más", "un texto [raro]", "más", "1", "9", "salir"])
+        with mock.patch.object(g, "read_line", lambda: next(lines)), mock.patch.object(g, "copy_text") as copy, \
+                mock.patch.object(g.requests, "post", return_value=reply(content=GOOD)) as post:
+            g.interactive(5)
+        self.assertEqual(post.call_count, 2)
+        self.assertIn("No repitas estas: La pecera", post.call_args.kwargs["json"]["messages"][1]["content"])
+        copy.assert_called_once()
+        self.assertEqual(len(g.HISTORIAL.read_text(encoding="utf-8").splitlines()), 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
