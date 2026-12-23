@@ -16,6 +16,7 @@ import customtkinter as ctk
 from PIL import Image
 from tkinterdnd2 import DND_FILES, TkinterDnD
 
+import cazador  # noqa: F401 - para que PyInstaller lo incluya
 import guionlisys as g
 
 #: La misma paleta de deiLafe: grises y un solo acento.
@@ -93,7 +94,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         try:
             self.show(g.load_last())
         except (g.GuionlisysError, ValueError, KeyError):
-            self._hint("Aquí salen las ideas.\n\nPega a la izquierda algo que hayas visto, o suelta una imagen.")
+            self._hint("Aquí salen las ideas.\n\nPulsa «Búscame temas», o dale algo que hayas visto.")
         if not g.load_keys():
             self.say("Para empezar, pon una clave en Ajustes.", "warn")
 
@@ -111,8 +112,12 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         side.grid(row=1, column=0, sticky="nsew", padx=(16, 10), pady=(0, 16))
         side.grid_columnconfigure(0, weight=1)
         side.grid_rowconfigure(1, weight=1)
-        ctk.CTkLabel(side, text="¿Qué viste?", font=(UI, 14, "bold"), text_color=C["text"]).grid(
-            row=0, column=0, sticky="w", padx=14, pady=(12, 6))
+        top = ctk.CTkFrame(side, fg_color="transparent")
+        top.grid(row=0, column=0, sticky="ew", padx=14, pady=(14, 6))
+        self.hunt = ctk.CTkButton(top, text="Búscame temas", height=42, command=self.hunt_topics, **PRIMARY)
+        self.hunt.pack(fill="x")
+        ctk.CTkLabel(top, text="O parte de algo que viste", font=(UI, 13, "bold"), text_color=C["text"]).pack(
+            anchor="w", pady=(16, 0))
         self.text = ctk.CTkTextbox(side, wrap="word", fg_color=C["field"], text_color=C["text"], font=(UI, 14),
                                    border_width=1, border_color=C["line"], undo=True)
         self.text.grid(row=1, column=0, sticky="nsew", padx=14)
@@ -138,7 +143,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
 
         row = ctk.CTkFrame(side, fg_color="transparent")
         row.grid(row=4, column=0, sticky="ew", padx=14, pady=10)
-        self.go = ctk.CTkButton(row, text="Dame ideas", height=38, command=self.generate, **PRIMARY)
+        self.go = ctk.CTkButton(row, text="Dame ideas", height=38, command=self.generate, **PLAIN)
         self.go.pack(side="left", fill="x", expand=True)
         self.more = ctk.CTkButton(row, text="Más ideas", width=96, height=38, state="disabled",
                                   command=self.generate_more, **PLAIN)
@@ -229,6 +234,9 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         if entry:
             self._ask(entry, [])
 
+    def hunt_topics(self) -> None:
+        self._ask(g.CAZA, [])  # tarda hasta un minuto: el estado va contando por dónde va
+
     def generate_more(self) -> None:
         if self.entry:
             self._ask(self.entry, self.seen)
@@ -241,6 +249,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self.open_settings()
             return
         count = int(self.count.get().split()[0])
+        self.hunt.configure(state="disabled")
         self.go.configure(state="disabled", text="Pensando…")
         self.more.configure(state="disabled")
         self.entry, self.seen = entry, seen
@@ -251,6 +260,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.background.start(work, self._answered)
 
     def _answered(self, batch: Dict[str, Any] | None, error: Exception | None) -> None:
+        self.hunt.configure(state="normal")
         self.go.configure(state="normal", text="Dame ideas")
         self.more.configure(state="normal")  # si falló, «Más ideas» sirve para reintentar
         if error:
@@ -295,8 +305,17 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         foot = ctk.CTkFrame(card, fg_color="transparent")
         foot.pack(fill="x", padx=16, pady=(8, 12))
         known = idea["origen"] == "entrada"
-        ctk.CTkLabel(foot, text="Sale de lo que pasaste" if known else "De memoria de la IA: puede estar mal",
-                     text_color=C["ok" if known else "warn"], font=(UI, 12)).pack(side="left")
+        link = idea.get("enlace", "")
+        if link.startswith(("https://", "http://")):
+            site = link.split("/")[2].removeprefix("www.")
+            ctk.CTkButton(foot, text=f"Leer la fuente: {site}", width=60, command=lambda: webbrowser.open(link),
+                          **{**QUIET, "text_color": C["ok"]}).pack(side="left")
+            if idea.get("duda"):
+                line(f"Revisa: {idea['duda']}.", "warn", (UI, 12), 2)
+                self.labels[-1].pack_configure(before=foot)
+        else:
+            ctk.CTkLabel(foot, text="Sale de lo que pasaste" if known else "De memoria de la IA: puede estar mal",
+                         text_color=C["ok" if known else "warn"], font=(UI, 12)).pack(side="left")
         button = ctk.CTkButton(foot, text="Copiar prompt", width=120, **PLAIN)
         button.configure(command=lambda: self.copy_prompt(number, button))
         button.pack(side="right")

@@ -14,6 +14,7 @@ from rich.panel import Panel
 import guionlisys as g
 
 AYUDA = """[bold]Escribe o pega lo que viste[/] y salen ideas. También:
+  [cyan]cazar[/]                busca temas por ti
   [cyan]arrastra una imagen[/]  ideas a partir de ella
   [cyan]pegar[/]                usa lo que copiaste (imagen, captura o texto largo)
   [cyan]3[/]                    copia el prompt de la idea 3, listo para la skill
@@ -32,6 +33,9 @@ def show(batch: Dict[str, Any]) -> None:
         for label, field in (("Técnico", "tecnico"), ("Giro", "giro"), ("Polémica", "polemica")):
             if idea[field]:
                 body += f"\n[cyan]{label}:[/] {escape(idea[field])}"
+        if idea.get("enlace"):
+            body += f"\n[cyan]Fuente:[/] {escape(idea['enlace'])}"
+            source = f"[yellow]revisa: {escape(idea['duda'])}[/]" if idea.get("duda") else "[green]sale del artículo[/]"
         console.print(Panel(body, title=f"{number}. {escape(idea['titulo'])}", subtitle=source, title_align="left",
                             subtitle_align="right"))
 
@@ -93,11 +97,11 @@ def interactive(count: int) -> None:
                 console.print("[dim]Escribe otro número, «más» u otra cosa que hayas visto.[/]")
             elif command in ("más", "mas"):
                 if entry is None:
-                    raise g.GuionlisysError("Primero pásame un texto o una imagen.")
+                    raise g.GuionlisysError("Primero escribe «cazar», o pásame un texto o una imagen.")
                 seen += [i["titulo"] for i in run(entry, count, seen)["ideas"]]
             else:
                 path = g.as_image_path(line)
-                new = g.clipboard_entry() if command == "pegar" else g.image_entry(path) if path else g.text_entry(line)
+                new = g.CAZA if command == "cazar" else g.clipboard_entry() if command == "pegar" else g.image_entry(path) if path else g.text_entry(line)
                 entry, seen = new, []  # antes de pedir: si la IA falla, «más» reintenta con esto
                 seen += [i["titulo"] for i in run(entry, count)["ideas"]]
         except g.GuionlisysError as exc:
@@ -118,6 +122,7 @@ def main(argv: List[str] | None = None) -> int:
     image.add_argument("ruta", type=Path)
     image.add_argument("nota", nargs="*", help="algo que la IA deba saber de la imagen")
     sub.add_parser("pegar", help="usa lo que copiaste").add_argument("nota", nargs="*")
+    sub.add_parser("cazar", help="busca temas por ti")
     sub.add_parser("ver", help="muestra las últimas ideas")
     sub.add_parser("prompt", help="copia el prompt de una idea").add_argument("numero", type=int)
     sub.add_parser("claves", help="copia las claves de otro .env").add_argument("ruta", type=Path)
@@ -129,6 +134,8 @@ def main(argv: List[str] | None = None) -> int:
             run(g.image_entry(args.ruta, " ".join(args.nota)), args.n)
         elif args.command == "pegar":
             run(g.clipboard_entry(" ".join(args.nota)), args.n)
+        elif args.command == "cazar":
+            run(g.CAZA, args.n)
         elif args.command == "ver":
             show(g.load_last())
         elif args.command == "prompt":

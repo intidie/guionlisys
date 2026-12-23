@@ -12,11 +12,12 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Dict, List
 
-__version__ = "1.1.0"
+__version__ = "1.2.0"
 
 #: Lo que viene con el programa (dentro del .exe, PyInstaller lo deja en _MEIPASS).
 BASE = Path(getattr(sys, "_MEIPASS", None) or Path(__file__).resolve().parent)
@@ -36,15 +37,22 @@ KEYS = ("GEMINI_API_KEY", "GROQ_API_KEY")
 IMAGE_EXT = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp"}
 IMAGE_SIDE = 1536  # px del lado largo: se lee el texto de una captura y no pesa de más
 TIMEOUT = 90
+MAX_WAIT = 45  # segundos que vale la pena esperar si se llega al límite por minuto
+SIN_CLAVE = ("Falta una clave de IA. Ponla en la ventana (Ajustes) o tráela de otro .env con:\n"
+             "guionlisys claves RUTA\\.env")
 
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 #: (servicio, url, clave, modelo para texto, modelo para imágenes), en el orden en que se prueban.
 MODELOS = (
     ("Gemini", GEMINI_URL, "GEMINI_API_KEY", "gemini-flash-latest", "gemini-flash-latest"),
+    ("Gemini", GEMINI_URL, "GEMINI_API_KEY", "gemini-3.5-flash", "gemini-3.5-flash"),  # cuando el nuevo se satura
     ("Gemini", GEMINI_URL, "GEMINI_API_KEY", "gemini-flash-lite-latest", "gemini-flash-lite-latest"),
     ("Groq", GROQ_URL, "GROQ_API_KEY", "openai/gpt-oss-120b", "qwen/qwen3.8-27b"),
 )
+
+#: Lo que se pide cuando el usuario no da nada: que el programa busque los temas.
+CAZA = {"tipo": "caza", "texto": "", "imagen": "", "ruta": ""}
 
 CAMPOS = ("titulo", "gancho", "premisa", "tecnico", "giro", "polemica", "pregunta", "verificar")
 FORMATO = """Responde solo con un objeto JSON, en español, con esta forma:
@@ -280,6 +288,10 @@ def lessons(results: List[Dict[str, Any]]) -> str:
     return text
 
 
+def system_prompt() -> str:
+    return "\n\n".join(filter(None, (criterion(), lessons(load_results()), FORMATO)))
+
+
 def build_messages(entry: Dict[str, str], count: int, avoid: List[str]) -> List[Dict[str, Any]]:
     if entry["tipo"] == "imagen":
         ask = ("Mira la imagen: qué se ve, qué dice su texto y qué historia absurda o incómoda hay detrás. "
@@ -294,56 +306,80 @@ def build_messages(entry: Dict[str, str], count: int, avoid: List[str]) -> List[
     content: Any = ask
     if entry["imagen"]:
         content = [{"type": "text", "text": ask}, {"type": "image_url", "image_url": {"url": entry["imagen"]}}]
-    system = "\n\n".join(filter(None, (criterion(), lessons(load_results()), FORMATO)))
-    return [{"role": "system", "content": system}, {"role": "user", "content": content}]
+    return [{"role": "system", "content": system_prompt()}, {"role": "user", "content": content}]
 
 
-def parse_ideas(raw: str) -> List[Dict[str, str]]:
+def parse_ideas(raw: str, keep_empty: bool = False) -> List[Dict[str, str]]:
+    """Las ideas de la respuesta. ``keep_empty`` deja {} en lugar de las que no sirven, para no perder el orden."""
     start, end = raw.find("{"), raw.rfind("}")
     data = json.loads(raw[start:end + 1])
     ideas = []
     for item in data.get("ideas") or []:
         if not isinstance(item, dict):
-            continue
+            item = {}
         idea = {field: str(item.get(field) or "").strip() for field in CAMPOS}
         # Ante la duda, «memoria»: es el valor que avisa de que hay que comprobarlo.
         idea["origen"] = "entrada" if str(item.get("origen")).strip().lower() == "entrada" else "memoria"
         if idea["titulo"] and idea["gancho"] and idea["premisa"]:
             ideas.append(idea)
-    if not ideas:
+        elif keep_empty:
+            ideas.append({})
+    if not any(ideas):
         raise ValueError("sin ideas")
     return ideas
 
 
 def ask_ideas(entry: Dict[str, str], count: int = 5, avoid: List[str] | None = None,
-              on_model: Callable[[str], None] = lambda _: None) -> List[Dict[str, str]]:
-    """Prueba los modelos en orden hasta que uno devuelva ideas. ``on_model`` recibe cuál se está probando."""
+              on_step: Callable[[str], None] = lambda _: None) -> List[Dict[str, str]]:
+    """Ideas a partir de lo que pasó el usuario o, con ``{"tipo": "caza"}``, buscando los temas."""
+    if entry["tipo"] == "caza":
+        import cazador
+
+        return cazador.hunt(count, on_step)
+    return ask_ai(build_messages(entry, count, avoid or []), lambda raw: parse_ideas(raw)[:count],
+                  lambda model: on_step(f"Pensando ideas con {model}…"), image=bool(entry["imagen"]))
+
+
+def ask_ai(messages: List[Dict[str, Any]], parse: Callable[[str], Any], on_model: Callable[[str], None],
+           image: bool = False, temperature: float = 0.9, fast: bool = False) -> Any:
+    """Prueba los modelos en orden hasta que ``parse`` acepte una respuesta. ``on_model`` recibe cuál se está probando.
+
+    ``fast`` empieza por Groq: responde en un segundo y basta para tareas que no son escribir.
+    Si todos fallan y alguno solo pide esperar unos segundos (el límite por minuto), espera y prueba otra vez.
+    """
     import requests  # aquí y no arriba: así la ventana abre antes
 
     keys = load_keys()
     if not keys:
-        raise GuionlisysError("Falta una clave de IA. Ponla en la ventana (Ajustes) o tráela de otro .env con:\n"
-                              "guionlisys claves RUTA\\.env")
-    messages = build_messages(entry, count, avoid or [])
-    failures = []
-    for service, url, key, text_model, image_model in MODELOS:
-        if key not in keys:
-            continue
-        model = image_model if entry["imagen"] else text_model
-        body = {"model": model, "messages": messages, "temperature": 0.9, "response_format": {"type": "json_object"}}
-        try:
-            on_model(f"Pensando ideas con {service} ({model})...")
-            reply = requests.post(url, json=body, timeout=TIMEOUT, headers={"Authorization": f"Bearer {keys[key]}"})
-            if reply.status_code != 200:
-                failures.append(f"{model}: {explain_status(reply.status_code)}")
+        raise GuionlisysError(SIN_CLAVE)
+    for last_round in (False, True):
+        failures, waits = [], []
+        for service, url, key, text_model, image_model in (MODELOS[::-1] if fast else MODELOS):
+            if key not in keys:
                 continue
-            return parse_ideas(reply.json()["choices"][0]["message"]["content"] or "")[:count]
-        except requests.Timeout:
-            failures.append(f"{model}: tardó más de {TIMEOUT} s")
-        except requests.ConnectionError:
-            failures.append(f"{model}: sin conexión")
-        except (ValueError, KeyError, IndexError, TypeError, AttributeError):
-            failures.append(f"{model}: respondió algo que no se entiende")
+            model = image_model if image else text_model
+            body = {"model": model, "messages": messages, "temperature": temperature,
+                    "response_format": {"type": "json_object"}}
+            try:
+                on_model(f"{service} ({model})")
+                reply = requests.post(url, json=body, timeout=TIMEOUT, headers={"Authorization": f"Bearer {keys[key]}"})
+                if reply.status_code != 200:
+                    failures.append(f"{model}: {explain_status(reply.status_code)}")
+                    wait = str(reply.headers.get("retry-after") or "")
+                    if reply.status_code == 429 and wait.isdecimal() and int(wait) <= MAX_WAIT:
+                        waits.append(int(wait) + 1)
+                    continue
+                return parse(reply.json()["choices"][0]["message"]["content"] or "")
+            except requests.Timeout:
+                failures.append(f"{model}: tardó más de {TIMEOUT} s")
+            except requests.ConnectionError:
+                failures.append(f"{model}: sin conexión")
+            except (ValueError, KeyError, IndexError, TypeError, AttributeError):
+                failures.append(f"{model}: respondió algo que no se entiende")
+        if last_round or not waits:
+            break
+        on_model(f"{service}, que pide esperar {min(waits)} s")
+        time.sleep(min(waits))
     raise GuionlisysError("Ninguna IA respondió bien:\n  " + "\n  ".join(failures))
 
 
@@ -352,6 +388,8 @@ def explain_status(code: int) -> str:
         return f"clave no válida o sin permiso ({code})"
     if code == 429:
         return "se acabó el límite gratuito por ahora (429)"
+    if code == 503:
+        return "está saturado en este momento (503)"
     if code == 404:
         return "ese modelo ya no existe (404)"
     return f"error {code}"
@@ -387,6 +425,10 @@ def skill_prompt(batch: Dict[str, Any], number: int) -> str:
                          ("Pregunta", "pregunta"), ("Verificar", "verificar")):
         if idea[field]:
             lines.append(f"- {label}: {idea[field]}")
+    if idea.get("enlace"):
+        lines.append(f"- Fuente: {idea['fuente']} — {idea['enlace']}")
+    if idea.get("duda"):
+        lines.append(f"- Ojo: {idea['duda']}. Compruébalo antes de escribir.")
     if idea["origen"] == "memoria":
         lines.append("- Ojo: el hecho lo recordó una IA sin buscarlo. Confirma primero que pasó.")
     if batch["ruta"]:

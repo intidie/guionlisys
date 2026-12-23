@@ -1,11 +1,11 @@
 # Guionlisys
 
-Le pasas algo que viste en internet, en texto o en imagen, y te da ideas para guiones de reels: gancho, giro, detalle
-técnico y la opinión que pone a la gente a discutir.
+Busca historias reales y raras de tecnología e internet y te las da como ideas para guiones de reels: gancho, giro,
+detalle técnico y la opinión que pone a la gente a discutir. También saca ideas de un texto o una imagen que le pases.
 
 [![Descargar Guionlisys.exe](https://img.shields.io/badge/Descargar-Guionlisys.exe-2f6feb?style=for-the-badge&logo=windows)](https://github.com/intidie/guionlisys/releases/latest/download/Guionlisys.exe)
 
-![La ventana de Guionlisys con tres ideas](assets/captura.png)
+![La ventana de Guionlisys con dos ideas](assets/captura.png)
 
 ## Empezar
 
@@ -13,12 +13,22 @@ técnico y la opinión que pone a la gente a discutir.
    *SmartScreen*: **Más información → Ejecutar de todas formas** (el programa no está firmado).
 2. En **Ajustes**, pega una clave de [Gemini](https://aistudio.google.com/apikey) o de
    [Groq](https://console.groq.com/keys). Las dos tienen nivel gratuito, con límite de uso. **Probar** te dice si sirve.
-3. Escribe lo que viste, o arrastra, elige o pega (Ctrl+V) una imagen, y pulsa **Dame ideas**.
+3. Pulsa **Búscame temas** (tarda hasta un minuto). O escribe algo que viste, arrastra o pega (Ctrl+V) una imagen, y
+   pulsa **Dame ideas**.
 
 **Copiar prompt** deja la idea lista para la skill `reel-guionista` de Claude, que investiga y escribe el guion. Está en
 [`skill/`](skill/).
 
-"De memoria de la IA" significa que el hecho no estaba en lo que pasaste: puede ser falso. Compruébalo antes de publicar.
+## De dónde salen los temas
+
+**Búscame temas** junta unos 110 titulares: del archivo de Hacker News desde 2010, con palabras y fechas al azar, y de
+404 Media, The Register, Tom's Hardware, BleepingComputer y Futurism. La IA elige los que cumplen el criterio, el programa
+lee cada artículo y con eso se escribe la idea. Los que ya se usaron no vuelven a salir.
+
+Cada idea lleva el enlace a su fuente: **léela antes de publicar**. Si una cifra o el giro no aparecen en el artículo, o si
+solo se pudieron leer comentarios, sale el aviso "Revisa". Que no salga no garantiza que todo sea exacto.
+
+En las ideas sacadas de tu texto o imagen, "De memoria de la IA" significa que el hecho no estaba en lo que pasaste: puede ser falso. Compruébalo antes de publicar.
 
 ## Que aprenda de tus resultados
 
@@ -34,7 +44,7 @@ Se guardan solo en tu PC, en `%USERPROFILE%\.guionlisys`, fuera de la carpeta de
 - `data/`: las ideas que te han salido, tus puntajes y las capturas que pegaste.
 - `criterio.md`: tu criterio, si lo editas.
 
-Los textos, las imágenes y los reels calificados se envían a Gemini o a Groq, que es quien responde. Las imágenes van reducidas y sin
+Los textos, las imágenes, los artículos encontrados y los reels calificados se envían a Gemini o a Groq, que es quien responde. Las imágenes van reducidas y sin
 metadatos.
 
 ## Cambiar el criterio
@@ -59,7 +69,7 @@ python -m venv .venv
 
 ## Pendiente
 
-1. Buscar ideas en Reddit.
+1. Buscar también en Reddit (bloquea a los programas sin cuenta).
 2. En deiLafe, el programa que hace los videos: escuchar el guion dentro de la herramienta.
 3. En deiLafe: diccionario de pronunciación para Loquendo (se muestra "Facebook", se lee "féisbuk").
 4. Más ejemplos en la skill.
