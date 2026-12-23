@@ -13,7 +13,7 @@ from PIL import Image
 import guionlisys as g
 import terminal
 
-REAL_PATHS = (g.ENV_FILE, g.DATA, g.ULTIMAS, g.HISTORIAL, g.CRITERIO)
+REAL_PATHS = (g.ENV_FILE, g.DATA, g.ULTIMAS, g.HISTORIAL, g.CRITERIO, g.RESULTADOS)
 IDEA = {"titulo": "La pecera", "gancho": "Hackearon un casino por la pecera",
         "premisa": 'Entraron por el "termómetro"; nadie lo vio.', "tecnico": "t", "giro": "g", "polemica": "p",
         "pregunta": "¿sí o no?", "verificar": "v", "origen": "entrada"}
@@ -34,7 +34,8 @@ class Tests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.dir = Path(tmp.name)
         for name, value in {"ENV_FILE": self.dir / ".env", "DATA": self.dir / "d", "ULTIMAS": self.dir / "d/u.json",
-                            "HISTORIAL": self.dir / "d/h.jsonl", "CRITERIO": self.dir / "criterio.md"}.items():
+                            "HISTORIAL": self.dir / "d/h.jsonl", "CRITERIO": self.dir / "criterio.md",
+                            "RESULTADOS": self.dir / "d/r.json"}.items():
             p = mock.patch.object(g, name, value)
             p.start()
             self.addCleanup(p.stop)
@@ -74,6 +75,37 @@ class Tests(unittest.TestCase):
     def test_user_files_live_outside_the_repo(self):
         for path in (g.HOME, *REAL_PATHS):
             self.assertNotIn(g.BASE, [path, *path.parents])
+
+    def test_results_teach_the_ai(self):
+        def system():
+            return g.build_messages(g.text_entry("x"), 5, [])[0]["content"]
+
+        self.assertNotIn("Cómo le fue de verdad", system())
+        self.assertTrue(g.add_result(" La  pecera ", "Hackearon un casino"))
+        self.assertFalse(g.add_result("la pecera", "Hackearon un casino"))
+        for title in ("Normal", "Aburrido", "Sin nota"):
+            g.add_result(title)
+        self.assertNotIn("Cómo le fue de verdad", system())  # nada calificado todavía
+        results = g.load_results()
+        self.assertEqual([r["titulo"] for r in results], ["Sin nota", "Aburrido", "Normal", "La pecera"])
+        results[1].update(puntos=1, nota="muy largo")
+        results[2]["puntos"], results[3]["puntos"] = 3, 5
+        g.save_results(results)
+        text = system()
+        good, bad = text.split("No funcionaron:")
+        self.assertIn("- La pecera | gancho: Hackearon un casino | le fue muy bien", good)
+        self.assertIn("- Aburrido | le fue muy mal | por qué: muy largo", bad)
+        self.assertIn("(3 calificados)", good)
+        self.assertIn("pocos datos", bad)
+        for hidden in ("- Normal", "- Sin nota"):
+            self.assertNotIn(hidden, text)
+
+    def test_broken_results_are_not_overwritten(self):
+        g.DATA.mkdir()
+        g.RESULTADOS.write_text("[{roto", encoding="utf-8")
+        with self.assertRaisesRegex(g.GuionlisysError, "No se puede leer"):
+            g.add_result("x")
+        self.assertEqual(g.RESULTADOS.read_text(encoding="utf-8"), "[{roto")
 
     def test_no_keys(self):
         with self.assertRaisesRegex(g.GuionlisysError, "Falta una clave"):
@@ -138,6 +170,7 @@ class Tests(unittest.TestCase):
         self.assertEqual(post.call_count, 2)
         self.assertIn("No repitas estas: La pecera", post.call_args.kwargs["json"]["messages"][1]["content"])
         copy.assert_called_once()
+        self.assertEqual([r["titulo"] for r in g.load_results()], ["La pecera"])
         self.assertEqual(len(g.HISTORIAL.read_text(encoding="utf-8").splitlines()), 2)
 
 

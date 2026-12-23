@@ -16,7 +16,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Dict, List
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 
 #: Lo que viene con el programa (dentro del .exe, PyInstaller lo deja en _MEIPASS).
 BASE = Path(getattr(sys, "_MEIPASS", None) or Path(__file__).resolve().parent)
@@ -27,6 +27,10 @@ CRITERIO = HOME / "criterio.md"
 DATA = HOME / "data"
 ULTIMAS = DATA / "ultimas.json"
 HISTORIAL = DATA / "historial.jsonl"
+RESULTADOS = DATA / "resultados.json"
+
+#: Cómo le fue a un reel, comparado con los demás del usuario.
+PUNTOS = {1: "muy mal", 2: "mal", 3: "normal", 4: "bien", 5: "muy bien"}
 
 KEYS = ("GEMINI_API_KEY", "GROQ_API_KEY")
 IMAGE_EXT = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp"}
@@ -218,6 +222,64 @@ def own_criterion() -> Path:
     return CRITERIO
 
 
+def load_results() -> List[Dict[str, Any]]:
+    """Los temas usados, del más nuevo al más viejo. ``puntos`` es None mientras no se califiquen."""
+    if not RESULTADOS.exists():
+        return []
+    try:
+        results = json.loads(RESULTADOS.read_text(encoding="utf-8"))
+        return [{"titulo": str(r["titulo"]), "gancho": str(r.get("gancho") or ""), "nota": str(r.get("nota") or ""),
+                 "puntos": r["puntos"] if r.get("puntos") in PUNTOS else None, "fecha": str(r.get("fecha") or "")}
+                for r in results]
+    except (ValueError, KeyError, TypeError, AttributeError) as exc:
+        raise GuionlisysError(f"No se puede leer {RESULTADOS}. Corrígelo o quítalo de esa carpeta.") from exc
+
+
+def save_results(results: List[Dict[str, Any]]) -> None:
+    RESULTADOS.parent.mkdir(parents=True, exist_ok=True)
+    draft = RESULTADOS.with_suffix(".tmp")  # y luego se cambia de golpe: un corte a medias no borra los puntajes
+    draft.write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
+    draft.replace(RESULTADOS)
+
+
+def add_result(title: str, hook: str = "") -> bool:
+    """Apunta un tema para calificarlo después. False si ya estaba."""
+    title = " ".join(title.split())
+    if not title:
+        raise GuionlisysError("Escribe de qué era el reel.")
+    results = load_results()
+    if any((r["titulo"].lower(), r["gancho"]) == (title.lower(), hook) for r in results):
+        return False
+    save_results([{"titulo": title, "gancho": hook, "nota": "", "puntos": None,
+                   "fecha": f"{datetime.now():%Y-%m-%d}"}] + results)
+    return True
+
+
+def lessons(results: List[Dict[str, Any]]) -> str:
+    """Lo que la IA debe aprender de los reels publicados: los mejores y los peores, con lo que anotó el usuario."""
+    def lines(chosen: List[Dict[str, Any]]) -> str:
+        return "\n".join(f"- {r['titulo']}" + (f" | gancho: {r['gancho']}" if r["gancho"] else "")
+                         + f" | le fue {PUNTOS[r['puntos']]}" + (f" | por qué: {r['nota']}" if r["nota"] else "")
+                         for r in chosen)
+
+    # sorted respeta el orden de los empates, así que entre iguales van primero los más nuevos
+    good = sorted((r for r in results if (r["puntos"] or 0) >= 4), key=lambda r: -r["puntos"])[:6]
+    bad = sorted((r for r in results if r["puntos"] in (1, 2)), key=lambda r: r["puntos"])[:4]
+    if not good and not bad:
+        return ""
+    rated = sum(r["puntos"] is not None for r in results)
+    text = f"## Cómo le fue de verdad a lo que publicó el usuario ({rated} calificados)\n"
+    if good:
+        text += f"\nFuncionaron:\n{lines(good)}\n"
+    if bad:
+        text += f"\nNo funcionaron:\n{lines(bad)}\n"
+    text += ("\nFíjate en qué tienen en común (tipo de premisa, de gancho, de polémica) y úsalo para elegir y ordenar las "
+             "ideas. No copies esos ganchos ni repitas esos temas, salvo que el material trate de uno de ellos.")
+    if rated < 10:
+        text += " Son pocos datos: tómalos como pista, no como regla. El criterio de arriba sigue mandando."
+    return text
+
+
 def build_messages(entry: Dict[str, str], count: int, avoid: List[str]) -> List[Dict[str, Any]]:
     if entry["tipo"] == "imagen":
         ask = ("Mira la imagen: qué se ve, qué dice su texto y qué historia absurda o incómoda hay detrás. "
@@ -232,7 +294,7 @@ def build_messages(entry: Dict[str, str], count: int, avoid: List[str]) -> List[
     content: Any = ask
     if entry["imagen"]:
         content = [{"type": "text", "text": ask}, {"type": "image_url", "image_url": {"url": entry["imagen"]}}]
-    system = criterion() + "\n\n" + FORMATO
+    system = "\n\n".join(filter(None, (criterion(), lessons(load_results()), FORMATO)))
     return [{"role": "system", "content": system}, {"role": "user", "content": content}]
 
 

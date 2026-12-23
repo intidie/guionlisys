@@ -77,6 +77,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.batch: Dict[str, Any] | None = None
         self.labels: List[ctk.CTkLabel] = []
         self.settings: Settings | None = None
+        self.results: Results | None = None
 
         self.grid_columnconfigure(0, weight=2, uniform="col")
         self.grid_columnconfigure(1, weight=3, uniform="col")
@@ -103,6 +104,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         bar.grid(row=0, column=0, columnspan=2, sticky="ew", padx=16, pady=(12, 10))
         ctk.CTkLabel(bar, text="Guionlisys", font=(UI, 18, "bold"), text_color=C["text"]).pack(side="left")
         ctk.CTkButton(bar, text="Ajustes", width=90, command=self.open_settings, **PLAIN).pack(side="right")
+        ctk.CTkButton(bar, text="Resultados", width=100, command=self.open_results, **PLAIN).pack(side="right", padx=8)
 
     def _build_input(self) -> None:
         side = ctk.CTkFrame(self, fg_color=C["surface"])
@@ -312,7 +314,11 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         button.configure(text="Copiado")
         self.after(1600, lambda: button.winfo_exists() and button.configure(text="Copiar prompt"))
         extra = f" Adjunta también la imagen: {self.batch['ruta']}" if self.batch["ruta"] else ""
-        self.say("Prompt copiado: pégalo en Claude." + extra, "ok")
+        self.say("Prompt copiado: pégalo en Claude." + extra + "\nCuando lo publiques, califícalo en Resultados.", "ok")
+        idea = self.batch["ideas"][number - 1]
+        self._try(lambda: g.add_result(idea["titulo"], idea["gancho"]))
+        if self.results and self.results.winfo_exists():
+            self.results.refresh()
 
     # -------------------------------------------------------------- ajustes
 
@@ -321,6 +327,139 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self.settings.focus()
         else:
             self.settings = Settings(self)
+
+
+    def open_results(self) -> None:
+        if self.results and self.results.winfo_exists():
+            self.results.focus()
+        elif self._try(g.load_results) is not None:
+            self.results = Results(self)
+
+
+class Results(ctk.CTkToplevel):
+    """Los temas usados y cómo les fue. Cada cambio se guarda al momento y cuenta para las próximas ideas."""
+
+    def __init__(self, app: App) -> None:
+        super().__init__(app, fg_color=C["bg"])
+        self.app = app
+        self.title("Resultados")
+        self.geometry("760x620")
+        self.minsize(640, 400)
+        self.transient(app)
+        self.after(80, self.focus)
+        self.after(250, lambda: self.winfo_exists() and self.iconbitmap(g.BASE / "assets/icon.ico"))
+
+        ctk.CTkLabel(self, text="¿Cómo les fue a tus reels?", font=(UI, 15, "bold"), text_color=C["text"]).pack(
+            anchor="w", padx=20, pady=(16, 0))
+        ctk.CTkLabel(self, justify="left", text_color=C["muted"], text=(
+            "1 = muy mal, 3 = como siempre, 5 = muy bien. Compáralos con tus otros reels y a la misma edad, por ejemplo\n"
+            "a los 7 días. Fíjate en compartidos y tiempo de visualización más que en likes.")).pack(anchor="w", padx=20)
+        row = ctk.CTkFrame(self, fg_color="transparent")
+        row.pack(fill="x", padx=20, pady=(12, 8))
+        self.new = ctk.CTkEntry(row, placeholder_text="Añade un reel que ya publicaste: ¿de qué era?", height=32,
+                                fg_color=C["field"], border_color=C["line"], border_width=1, text_color=C["text"])
+        self.new.pack(side="left", fill="x", expand=True)
+        self.new.bind("<Return>", lambda _e: self.add())
+        ctk.CTkButton(row, text="Añadir", width=80, height=32, command=self.add, **PLAIN).pack(side="left", padx=(8, 0))
+        self.message = ctk.CTkLabel(self, text="", text_color=C["muted"], anchor="w")
+        self.message.pack(fill="x", padx=20)
+        self.list = ctk.CTkScrollableFrame(self, fg_color=C["bg"], scrollbar_button_color=C["line"])
+        self.list.pack(fill="both", expand=True, padx=(12, 8), pady=(0, 12))
+        self.refresh()
+
+    def _change(self, action: Callable[[], Any]) -> Any:
+        try:
+            return action()
+        except (g.GuionlisysError, OSError) as exc:
+            self.message.configure(text=str(exc), text_color=C["err"])
+            return None
+
+    def _count(self) -> None:
+        rated = sum(r["puntos"] is not None for r in self.items)
+        self.message.configure(text_color=C["muted"], text=(
+            "" if not self.items else f"{rated} de {len(self.items)} calificados."
+            + (" Con unos 10 se empieza a ver un patrón." if rated < 10 else "")))
+
+    def refresh(self) -> None:
+        for child in self.list.winfo_children():
+            child.destroy()
+        items = self._change(g.load_results)
+        if items is None:
+            return
+        self.items = items
+        self._count()
+        if not items:
+            ctk.CTkLabel(self.list, text_color=C["faint"], text=(
+                "Aquí aparece cada idea a la que le copies el prompt.\nTambién puedes añadir arriba reels que ya tenías.")
+                         ).pack(pady=80)
+        for item in sorted(items, key=lambda r: r["puntos"] is not None):  # primero lo que falta por calificar
+            self._row(item)
+
+    def _row(self, item: Dict[str, Any]) -> None:
+        box = ctk.CTkFrame(self.list, fg_color=C["surface"])
+        box.pack(fill="x", pady=(0, 8), padx=(8, 6))
+        box.grid_columnconfigure(0, weight=1)
+        ctk.CTkLabel(box, text=item["gancho"] or item["titulo"], font=(UI, 14, "bold"), text_color=C["text"], anchor="w",
+                     justify="left", wraplength=400).grid(row=0, column=0, sticky="ew", padx=14, pady=(10, 0))
+        detail = f"{item['titulo']} · {item['fecha']}" if item["gancho"] else item["fecha"]
+        ctk.CTkLabel(box, text=detail, font=(UI, 12), text_color=C["faint"], anchor="w", height=18).grid(
+            row=1, column=0, sticky="ew", padx=14)
+        points = ctk.CTkSegmentedButton(box, values=[str(n) for n in g.PUNTOS], fg_color=C["field"], width=180,
+                                        selected_color=C["text"], selected_hover_color="#ffffff",
+                                        unselected_color=C["field"], unselected_hover_color=C["hover"],
+                                        text_color=C["muted"], dynamic_resizing=False)
+        label = ctk.CTkLabel(box, text="", font=(UI, 12), height=18)
+
+        def paint() -> None:
+            score = item["puntos"]
+            label.configure(text=f"Le fue {g.PUNTOS[score]}" if score else "Sin calificar",
+                            text_color=C["faint" if not score else "err" if score < 3 else "muted" if score == 3 else "ok"])
+            for value, button in points._buttons_dict.items():  # el elegido es claro: su número va en oscuro
+                button.configure(text_color=C["accent_text"] if value == str(score) else C["muted"])
+
+        def rate(value: str) -> None:
+            item["puntos"] = int(value)
+            self._change(lambda: g.save_results(self.items))
+            self._count()
+            paint()
+
+        points.configure(command=rate)
+        if item["puntos"]:
+            points.set(str(item["puntos"]))
+        points.grid(row=0, column=1, padx=14, pady=(10, 0))
+        label.grid(row=1, column=1)
+        paint()
+
+        note = ctk.CTkEntry(box, placeholder_text="¿Por qué crees que le fue así? (opcional)", fg_color=C["field"],
+                            border_color=C["line"], border_width=1, text_color=C["text"])
+        if item["nota"]:
+            note.insert(0, item["nota"])
+
+        def keep_note(_event: Any = None) -> None:
+            text = " ".join(note.get().split())
+            if text != item["nota"]:
+                item["nota"] = text
+                self._change(lambda: g.save_results(self.items))
+
+        note.bind("<KeyRelease>", keep_note)
+        note.bind("<FocusOut>", keep_note, add="+")
+        note.grid(row=2, column=0, sticky="ew", padx=14, pady=(8, 12))
+        ctk.CTkButton(box, text="Quitar", width=60, command=lambda: self.remove(item), **QUIET).grid(
+            row=2, column=1, sticky="e", padx=14, pady=(8, 12))
+
+    def add(self) -> None:
+        added = self._change(lambda: g.add_result(self.new.get()))
+        if added is None:
+            return
+        self.new.delete(0, "end")
+        self.refresh()
+        if not added:
+            self.message.configure(text="Ese ya estaba en la lista.", text_color=C["warn"])
+
+    def remove(self, item: Dict[str, Any]) -> None:
+        self.items = [r for r in self.items if r is not item]
+        self._change(lambda: g.save_results(self.items))
+        self.refresh()
 
 
 class Settings(ctk.CTkToplevel):

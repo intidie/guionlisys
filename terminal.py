@@ -40,6 +40,7 @@ def give_prompt(batch: Dict[str, Any], number: int) -> None:
     prompt = g.skill_prompt(batch, number)
     console.print(prompt, markup=False, highlight=False)
     copied = g.copy_text(prompt)
+    g.add_result(batch["ideas"][number - 1]["titulo"], batch["ideas"][number - 1]["gancho"])
     console.print("\n[green]Copiado: pégalo en Claude.[/]" if copied else "\n[yellow]No se pudo copiar: selecciónalo.[/]")
     if batch["ruta"]:
         console.print(f"Adjunta también la imagen: {escape(batch['ruta'])}")

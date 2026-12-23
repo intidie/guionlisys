@@ -20,15 +20,21 @@ técnico y la opinión que pone a la gente a discutir.
 
 "De memoria de la IA" significa que el hecho no estaba en lo que pasaste: puede ser falso. Compruébalo antes de publicar.
 
+## Que aprenda de tus resultados
+
+En **Resultados** calificas del 1 al 5 cómo le fue a cada reel. Ahí aparece solo cada idea a la que le copies el prompt, y
+puedes añadir reels que ya tenías. La IA recibe los 6 mejores y los 4 peores, con tu nota de por qué, cada vez que pides
+ideas. Con unos 10 calificados se empieza a ver un patrón; antes, los toma solo como pista.
+
 ## Tus claves y tus datos
 
 Se guardan solo en tu PC, en `%USERPROFILE%\.guionlisys`, fuera de la carpeta del programa y del código:
 
 - `.env`: las claves, en texto sin cifrar. No compartas ese archivo.
-- `data/`: las ideas que te han salido y las capturas que pegaste.
+- `data/`: las ideas que te han salido, tus puntajes y las capturas que pegaste.
 - `criterio.md`: tu criterio, si lo editas.
 
-Los textos y las imágenes que pases se envían a Gemini o a Groq, que es quien responde. Las imágenes van reducidas y sin
+Los textos, las imágenes y los reels calificados se envían a Gemini o a Groq, que es quien responde. Las imágenes van reducidas y sin
 metadatos.
 
 ## Cambiar el criterio
