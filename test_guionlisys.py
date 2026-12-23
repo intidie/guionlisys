@@ -51,8 +51,20 @@ class Tests(unittest.TestCase):
         self.assertEqual(g.import_keys(other), ["GEMINI_API_KEY"])
         self.assertEqual(g.ENV_FILE.read_text(), "GEMINI_API_KEY=abc\n")
 
+    def test_save_keys_cleans_and_deletes(self):
+        g.ENV_FILE.write_text("OTRA=1\nGROQ_API_KEY=b\n", encoding="utf-8")
+        g.save_keys({"GEMINI_API_KEY": " a\nb ", "GROQ_API_KEY": ""})
+        self.assertEqual(g.read_env(g.ENV_FILE), {"OTRA": "1", "GEMINI_API_KEY": "ab"})
+
+    def test_check_key(self):
+        for code, expected in ((200, ""), (400, "no válida"), (401, "no válida")):
+            with mock.patch.object(g.requests, "get", return_value=reply(code)) as get:
+                self.assertIn(expected, g.check_key("GROQ_API_KEY", "x"))
+                self.assertEqual(bool(g.check_key("GROQ_API_KEY", "x")), code != 200)
+            self.assertEqual(get.call_args.args[0], "https://api.groq.com/openai/v1/models")
+
     def test_no_keys(self):
-        with self.assertRaisesRegex(g.GuionlisysError, "claves"):
+        with self.assertRaisesRegex(g.GuionlisysError, "Falta una clave"):
             g.ask_ideas(g.text_entry("hola"))
 
     def test_falls_back_until_one_works(self):

@@ -7,9 +7,19 @@ Le pasas un texto o una imagen y te da ideas de guion con tu criterio. Eliges un
 lo que viste → Guionlisys → eliges → reel-guionista → Excel → deiLafe
 ```
 
-## Uso
+## Ventana
 
-Doble clic en `guionlisys.bat`, o en la terminal `.\guionlisys`. Dentro:
+Doble clic en `Guionlisys (ventana).bat`. A la izquierda escribes lo que viste, o sueltas, eliges o pegas (Ctrl+V) una
+imagen; con una imagen, el texto es una nota opcional. **Dame ideas** (Ctrl+Enter) y **Copiar prompt** en la que te guste.
+
+**Ajustes** guarda las claves de IA: las pegas, o las traes del `.env` de deiLafe. **Probar** comprueba cada una.
+
+Usa Gemini y, si falla, Groq (los niveles gratuitos tienen límite de uso). Los textos y las imágenes que pases se envían
+a esos servicios; las imágenes van reducidas y sin metadatos.
+
+## Terminal
+
+`guionlisys.bat` hace lo mismo sin ventana:
 
 | Escribes | Qué hace |
 |---|---|
@@ -20,19 +30,8 @@ Doble clic en `guionlisys.bat`, o en la terminal `.\guionlisys`. Dentro:
 | `más` | Otras ideas de lo mismo |
 | `ver` · `ayuda` · `salir` | |
 
-Sin entrar: `.\guionlisys texto "..."`, `.\guionlisys imagen foto.jpg`, `.\guionlisys pegar`, `.\guionlisys prompt 3`.
-Con `-n 8` delante salen 8 ideas en vez de 5.
-
-## Claves
-
-Usa Gemini y, si falla, Groq (los niveles gratuitos tienen límite de uso). Para copiar las claves de deiLafe:
-
-```powershell
-.\guionlisys claves "C:\ruta\a\deiLafe-tool-pipeline\.env"
-```
-
-Solo copia `GEMINI_API_KEY` y `GROQ_API_KEY`. Los textos y las imágenes que pases se envían a esos servicios; las
-imágenes van reducidas y sin metadatos.
+Sin entrar: `.\guionlisys texto "..."`, `imagen foto.jpg`, `pegar`, `prompt 3` o `claves "C:\ruta\.env"`. Con `-n 8`
+delante salen 8 ideas en vez de 5.
 
 ## Archivos
 

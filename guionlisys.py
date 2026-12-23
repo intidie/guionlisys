@@ -1,4 +1,4 @@
-"""Guionlisys: ideas de guion a partir de un texto o una imagen, en la terminal.
+"""Guionlisys: ideas de guion a partir de un texto o una imagen. Aquí está todo menos la ventana (``ventana.py``).
 
 Sin argumentos abre la terminal interactiva. También: ``texto "..."``, ``imagen foto.jpg``, ``pegar``, ``prompt N``,
 ``claves otro.env``. El criterio con el que se eligen las ideas está en ``criterio.md`` y se puede editar.
@@ -16,7 +16,7 @@ import sys
 import time
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Callable, Dict, List
 
 import requests
 from rich.console import Console
@@ -86,19 +86,41 @@ def read_env(path: Path) -> Dict[str, str]:
 
 def load_keys() -> Dict[str, str]:
     stored = read_env(ENV_FILE) if ENV_FILE.exists() else {}
-    return {k: v for k in KEYS if (v := os.environ.get(k) or stored.get(k))}
+    return {k: v for k in KEYS if (v := stored.get(k) or os.environ.get(k))}
 
 
-def import_keys(source: Path) -> List[str]:
-    """Copia de otro .env solo las claves que usa Guionlisys. Devuelve sus nombres."""
+def save_keys(values: Dict[str, str]) -> None:
+    """Guarda las claves en el .env sin tocar las demás variables. Una clave vacía se borra."""
+    merged = {**(read_env(ENV_FILE) if ENV_FILE.exists() else {}), **{k: "".join(v.split()) for k, v in values.items()}}
+    ENV_FILE.write_text("".join(f"{k}={v}\n" for k, v in merged.items() if v), encoding="utf-8")
+
+
+def keys_in(source: Path) -> Dict[str, str]:
+    """Las claves de otro .env, solo las que usa Guionlisys."""
     if not source.is_file():
         raise GuionlisysError(f"No encuentro el archivo {source}")
     found = {k: v for k, v in read_env(source).items() if k in KEYS and v}
     if not found:
         raise GuionlisysError(f"Ese archivo no tiene {' ni '.join(KEYS)}.")
-    merged = {**(read_env(ENV_FILE) if ENV_FILE.exists() else {}), **found}
-    ENV_FILE.write_text("".join(f"{k}={v}\n" for k, v in merged.items()), encoding="utf-8")
+    return found
+
+
+def import_keys(source: Path) -> List[str]:
+    found = keys_in(source)
+    save_keys(found)
     return sorted(found)
+
+
+def check_key(key: str, value: str) -> str:
+    """Prueba una clave pidiendo la lista de modelos (no gasta cuota de ideas). Devuelve "" si sirve, o el motivo."""
+    url = next(m[1] for m in MODELOS if m[2] == key).replace("/chat/completions", "/models")
+    try:
+        code = requests.get(url, headers={"Authorization": f"Bearer {value}"}, timeout=20).status_code
+    except (requests.RequestException, ValueError):  # ValueError: caracteres que no caben en una clave
+        return "no se pudo comprobar"
+    if code == 400:  # Gemini responde 400, no 401, a una clave mal escrita
+        return "clave no válida (400)"
+    return "" if code == 200 else explain_status(code)
 
 
 # ---------------------------------------------------------------- entradas
@@ -138,20 +160,28 @@ def text_entry(text: str) -> Dict[str, str]:
     return {"tipo": "texto", "texto": text, "imagen": "", "ruta": ""}
 
 
-def clipboard_entry(note: str = "") -> Dict[str, str]:
+def clipboard_image(note: str = "") -> Dict[str, str] | None:
+    """La imagen copiada (o el archivo de imagen copiado en el Explorador), o None si no hay."""
     from PIL import ImageGrab
 
     content = ImageGrab.grabclipboard()
-    if isinstance(content, list):  # archivos copiados en el Explorador
+    if isinstance(content, list):
         images = [Path(p) for p in content if Path(p).suffix.lower() in IMAGE_EXT]
         if not images:
             raise GuionlisysError("El archivo que copiaste no es una imagen.")
         return image_entry(images[0], note)
-    if content is not None:
-        DATA.mkdir(exist_ok=True)
-        path = DATA / f"captura_{datetime.now():%Y%m%d_%H%M%S}.png"  # para poder adjuntarla luego a la skill
-        content.save(path)
-        return image_entry(path, note)
+    if content is None:
+        return None
+    DATA.mkdir(exist_ok=True)
+    path = DATA / f"captura_{datetime.now():%Y%m%d_%H%M%S}.png"  # para poder adjuntarla luego a la skill
+    content.save(path)
+    return image_entry(path, note)
+
+
+def clipboard_entry(note: str = "") -> Dict[str, str]:
+    image = clipboard_image(note)
+    if image:
+        return image
     text = clipboard_text()
     if not text.strip():
         raise GuionlisysError("No hay nada copiado.")
@@ -219,12 +249,13 @@ def parse_ideas(raw: str) -> List[Dict[str, str]]:
     return ideas
 
 
-def ask_ideas(entry: Dict[str, str], count: int = 5, avoid: List[str] | None = None) -> List[Dict[str, str]]:
-    """Prueba los modelos en orden hasta que uno devuelva ideas."""
+def ask_ideas(entry: Dict[str, str], count: int = 5, avoid: List[str] | None = None,
+              on_model: Callable[[str], None] = lambda _: None) -> List[Dict[str, str]]:
+    """Prueba los modelos en orden hasta que uno devuelva ideas. ``on_model`` recibe cuál se está probando."""
     keys = load_keys()
     if not keys:
-        raise GuionlisysError("Faltan las claves. Cópialas de deiLafe con: guionlisys claves RUTA\\.env\n"
-                              "o crea un .env aquí con GEMINI_API_KEY=... (gratis en aistudio.google.com/apikey)")
+        raise GuionlisysError("Falta una clave de IA. Ponla en la ventana (Ajustes) o cópialas de deiLafe con:\n"
+                              "guionlisys claves RUTA\\.env")
     messages = build_messages(entry, count, avoid or [])
     failures = []
     for service, url, key, text_model, image_model in MODELOS:
@@ -233,8 +264,8 @@ def ask_ideas(entry: Dict[str, str], count: int = 5, avoid: List[str] | None = N
         model = image_model if entry["imagen"] else text_model
         body = {"model": model, "messages": messages, "temperature": 0.9, "response_format": {"type": "json_object"}}
         try:
-            with console.status(f"Pensando ideas con {service} ({model})..."):
-                reply = requests.post(url, json=body, timeout=TIMEOUT, headers={"Authorization": f"Bearer {keys[key]}"})
+            on_model(f"Pensando ideas con {service} ({model})...")
+            reply = requests.post(url, json=body, timeout=TIMEOUT, headers={"Authorization": f"Bearer {keys[key]}"})
             if reply.status_code != 200:
                 failures.append(f"{model}: {explain_status(reply.status_code)}")
                 continue
@@ -317,7 +348,9 @@ def give_prompt(batch: Dict[str, Any], number: int) -> None:
 
 
 def run(entry: Dict[str, str], count: int, avoid: List[str] | None = None) -> Dict[str, Any]:
-    batch = save(entry, ask_ideas(entry, count, avoid))
+    with console.status("Pensando ideas...") as status:
+        ideas = ask_ideas(entry, count, avoid, status.update)
+    batch = save(entry, ideas)
     show(batch)
     return batch
 
