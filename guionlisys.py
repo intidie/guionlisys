@@ -165,8 +165,10 @@ def clipboard_text() -> str:
 
 
 def copy_text(text: str) -> bool:
+    # Con «clip» se cuela un carácter invisible (BOM) al principio.
+    script = "[Console]::InputEncoding=New-Object Text.UTF8Encoding $false; Set-Clipboard ([Console]::In.ReadToEnd())"
     try:
-        return subprocess.run(["clip"], input=text.encode("utf-16")).returncode == 0
+        return subprocess.run(["powershell", "-NoProfile", "-Command", script], input=text.encode()).returncode == 0
     except OSError:
         return False
 
