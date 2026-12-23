@@ -1,32 +1,30 @@
-"""Guionlisys: ideas de guion a partir de un texto o una imagen. Aquí está todo menos la ventana (``ventana.py``).
+"""El motor de Guionlisys: claves, textos, imágenes y consultas a la IA.
 
-Sin argumentos abre la terminal interactiva. También: ``texto "..."``, ``imagen foto.jpg``, ``pegar``, ``prompt N``,
-``claves otro.env``. El criterio con el que se eligen las ideas está en ``criterio.md`` y se puede editar.
+Lo usan la ventana (``ventana.py``) y la terminal (``terminal.py``).
 """
 from __future__ import annotations
 
-import argparse
 import base64
 import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
-import time
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Dict, List
 
-import requests
-from rich.console import Console
-from rich.markup import escape
-from rich.panel import Panel
+__version__ = "1.0.0"
 
-BASE = Path(__file__).resolve().parent
-ENV_FILE = BASE / ".env"
-CRITERIO = BASE / "criterio.md"
-DATA = BASE / "data"
+#: Lo que viene con el programa (dentro del .exe, PyInstaller lo deja en _MEIPASS).
+BASE = Path(getattr(sys, "_MEIPASS", None) or Path(__file__).resolve().parent)
+#: Lo de cada instalación: claves, historial y criterio propio. Fuera del repositorio, para que nunca se suba.
+HOME = Path(os.environ.get("GUIONLISYS_HOME") or Path.home() / ".guionlisys")
+ENV_FILE = HOME / ".env"
+CRITERIO = HOME / "criterio.md"
+DATA = HOME / "data"
 ULTIMAS = DATA / "ultimas.json"
 HISTORIAL = DATA / "historial.jsonl"
 
@@ -58,16 +56,6 @@ FORMATO = """Responde solo con un objeto JSON, en español, con esta forma:
   "origen": "entrada si el hecho está en lo que te dieron, memoria si lo recuerdas tú"
 }]}"""
 
-AYUDA = """[bold]Escribe o pega lo que viste[/] y salen ideas. También:
-  [cyan]arrastra una imagen[/]  ideas a partir de ella
-  [cyan]pegar[/]                usa lo que copiaste (imagen, captura o texto largo)
-  [cyan]3[/]                    copia el prompt de la idea 3, listo para la skill
-  [cyan]más[/]                  otras ideas de lo mismo
-  [cyan]ver[/]                  vuelve a mostrar las últimas ideas
-  [cyan]salir[/]"""
-
-console = Console()
-
 
 class GuionlisysError(Exception):
     """Error que se le muestra al usuario tal cual."""
@@ -92,6 +80,7 @@ def load_keys() -> Dict[str, str]:
 def save_keys(values: Dict[str, str]) -> None:
     """Guarda las claves en el .env sin tocar las demás variables. Una clave vacía se borra."""
     merged = {**(read_env(ENV_FILE) if ENV_FILE.exists() else {}), **{k: "".join(v.split()) for k, v in values.items()}}
+    ENV_FILE.parent.mkdir(parents=True, exist_ok=True)
     ENV_FILE.write_text("".join(f"{k}={v}\n" for k, v in merged.items() if v), encoding="utf-8")
 
 
@@ -113,6 +102,8 @@ def import_keys(source: Path) -> List[str]:
 
 def check_key(key: str, value: str) -> str:
     """Prueba una clave pidiendo la lista de modelos (no gasta cuota de ideas). Devuelve "" si sirve, o el motivo."""
+    import requests
+
     url = next(m[1] for m in MODELOS if m[2] == key).replace("/chat/completions", "/models")
     try:
         code = requests.get(url, headers={"Authorization": f"Bearer {value}"}, timeout=20).status_code
@@ -172,7 +163,7 @@ def clipboard_image(note: str = "") -> Dict[str, str] | None:
         return image_entry(images[0], note)
     if content is None:
         return None
-    DATA.mkdir(exist_ok=True)
+    DATA.mkdir(parents=True, exist_ok=True)
     path = DATA / f"captura_{datetime.now():%Y%m%d_%H%M%S}.png"  # para poder adjuntarla luego a la skill
     content.save(path)
     return image_entry(path, note)
@@ -214,6 +205,19 @@ def as_image_path(line: str) -> Path | None:
 
 # ---------------------------------------------------------------- IA
 
+def criterion() -> str:
+    """El criterio con el que se eligen las ideas: el tuyo si lo editaste; si no, el que trae el programa."""
+    return (CRITERIO if CRITERIO.exists() else BASE / "criterio.md").read_text(encoding="utf-8-sig")
+
+
+def own_criterion() -> Path:
+    """Tu copia editable del criterio (se crea la primera vez)."""
+    if not CRITERIO.exists():
+        CRITERIO.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(BASE / "criterio.md", CRITERIO)
+    return CRITERIO
+
+
 def build_messages(entry: Dict[str, str], count: int, avoid: List[str]) -> List[Dict[str, Any]]:
     if entry["tipo"] == "imagen":
         ask = ("Mira la imagen: qué se ve, qué dice su texto y qué historia absurda o incómoda hay detrás. "
@@ -228,7 +232,7 @@ def build_messages(entry: Dict[str, str], count: int, avoid: List[str]) -> List[
     content: Any = ask
     if entry["imagen"]:
         content = [{"type": "text", "text": ask}, {"type": "image_url", "image_url": {"url": entry["imagen"]}}]
-    system = CRITERIO.read_text(encoding="utf-8") + "\n\n" + FORMATO
+    system = criterion() + "\n\n" + FORMATO
     return [{"role": "system", "content": system}, {"role": "user", "content": content}]
 
 
@@ -252,9 +256,11 @@ def parse_ideas(raw: str) -> List[Dict[str, str]]:
 def ask_ideas(entry: Dict[str, str], count: int = 5, avoid: List[str] | None = None,
               on_model: Callable[[str], None] = lambda _: None) -> List[Dict[str, str]]:
     """Prueba los modelos en orden hasta que uno devuelva ideas. ``on_model`` recibe cuál se está probando."""
+    import requests  # aquí y no arriba: así la ventana abre antes
+
     keys = load_keys()
     if not keys:
-        raise GuionlisysError("Falta una clave de IA. Ponla en la ventana (Ajustes) o cópialas de deiLafe con:\n"
+        raise GuionlisysError("Falta una clave de IA. Ponla en la ventana (Ajustes) o tráela de otro .env con:\n"
                               "guionlisys claves RUTA\\.env")
     messages = build_messages(entry, count, avoid or [])
     failures = []
@@ -294,7 +300,7 @@ def explain_status(code: int) -> str:
 def save(entry: Dict[str, str], ideas: List[Dict[str, str]]) -> Dict[str, Any]:
     batch = {"fecha": datetime.now().isoformat(timespec="seconds"), "tipo": entry["tipo"], "texto": entry["texto"],
              "ruta": entry["ruta"], "ideas": ideas}
-    DATA.mkdir(exist_ok=True)
+    DATA.mkdir(parents=True, exist_ok=True)
     ULTIMAS.write_text(json.dumps(batch, ensure_ascii=False, indent=2), encoding="utf-8")
     with HISTORIAL.open("a", encoding="utf-8") as log:
         log.write(json.dumps(batch, ensure_ascii=False) + "\n")
@@ -305,18 +311,6 @@ def load_last() -> Dict[str, Any]:
     if not ULTIMAS.exists():
         raise GuionlisysError("Todavía no hay ideas.")
     return json.loads(ULTIMAS.read_text(encoding="utf-8"))
-
-
-def show(batch: Dict[str, Any]) -> None:
-    for number, idea in enumerate(batch["ideas"], 1):
-        source = ("[green]sale de lo que pasaste[/]" if idea["origen"] == "entrada"
-                  else "[yellow]de memoria de la IA: puede estar mal[/]")
-        body = f"[bold]{escape(idea['gancho'])}[/]\n\n{escape(idea['premisa'])}"
-        for label, field in (("Técnico", "tecnico"), ("Giro", "giro"), ("Polémica", "polemica")):
-            if idea[field]:
-                body += f"\n[cyan]{label}:[/] {escape(idea[field])}"
-        console.print(Panel(body, title=f"{number}. {escape(idea['titulo'])}", subtitle=source, title_align="left",
-                            subtitle_align="right"))
 
 
 def skill_prompt(batch: Dict[str, Any], number: int) -> str:
@@ -336,115 +330,3 @@ def skill_prompt(batch: Dict[str, Any], number: int) -> str:
     if batch["ruta"]:
         lines.append("- La idea sale de la imagen adjunta (1).")
     return "\n".join(lines)
-
-
-def give_prompt(batch: Dict[str, Any], number: int) -> None:
-    prompt = skill_prompt(batch, number)
-    console.print(prompt, markup=False, highlight=False)
-    copied = copy_text(prompt)
-    console.print("\n[green]Copiado: pégalo en Claude.[/]" if copied else "\n[yellow]No se pudo copiar: selecciónalo.[/]")
-    if batch["ruta"]:
-        console.print(f"Adjunta también la imagen: {escape(batch['ruta'])}")
-
-
-def run(entry: Dict[str, str], count: int, avoid: List[str] | None = None) -> Dict[str, Any]:
-    with console.status("Pensando ideas...") as status:
-        ideas = ask_ideas(entry, count, avoid, status.update)
-    batch = save(entry, ideas)
-    show(batch)
-    return batch
-
-
-# ---------------------------------------------------------------- terminal
-
-def read_line() -> str:
-    """Una línea, o todas las de un texto pegado de golpe (si no, cada una gastaría una consulta)."""
-    line = input("\nguionlisys> ")
-    if sys.platform == "win32" and sys.stdin.isatty():
-        import msvcrt
-
-        time.sleep(0.05)
-        while msvcrt.kbhit():
-            line += "\n" + input()
-            time.sleep(0.05)
-    return line.strip()
-
-
-def interactive(count: int) -> None:
-    console.print(Panel(AYUDA, title="Guionlisys", title_align="left"))
-    entry: Dict[str, str] | None = None
-    seen: List[str] = []
-    while True:
-        try:
-            line = read_line()
-        except (EOFError, KeyboardInterrupt):
-            return
-        command = line.lower()
-        try:
-            if not line:
-                continue
-            if command in ("salir", "exit", "q"):
-                return
-            if command in ("ayuda", "help", "?"):
-                console.print(AYUDA)
-            elif command == "ver":
-                show(load_last())
-            elif command.isdecimal():
-                give_prompt(load_last(), int(command))
-                console.print("[dim]Escribe otro número, «más» u otra cosa que hayas visto.[/]")
-            elif command in ("más", "mas"):
-                if entry is None:
-                    raise GuionlisysError("Primero pásame un texto o una imagen.")
-                seen += [i["titulo"] for i in run(entry, count, seen)["ideas"]]
-            else:
-                path = as_image_path(line)
-                new = clipboard_entry() if command == "pegar" else image_entry(path) if path else text_entry(line)
-                entry, seen = new, []  # antes de pedir: si la IA falla, «más» reintenta con esto
-                seen += [i["titulo"] for i in run(entry, count)["ideas"]]
-        except GuionlisysError as exc:
-            console.print(f"[red]{escape(str(exc))}[/]")
-        except KeyboardInterrupt:
-            console.print("[yellow]Cancelado.[/]")
-
-
-def main(argv: List[str] | None = None) -> int:
-    for stream in (sys.stdout, sys.stderr):
-        if hasattr(stream, "reconfigure"):
-            stream.reconfigure(encoding="utf-8", errors="replace")
-    parser = argparse.ArgumentParser(prog="guionlisys", description="Ideas de guion a partir de un texto o una imagen.")
-    parser.add_argument("-n", type=int, default=5, choices=range(1, 11), metavar="1-10", help="cuántas ideas (5)")
-    sub = parser.add_subparsers(dest="command")
-    sub.add_parser("texto", help="ideas a partir de un texto").add_argument("texto", nargs="+")
-    image = sub.add_parser("imagen", help="ideas a partir de una imagen")
-    image.add_argument("ruta", type=Path)
-    image.add_argument("nota", nargs="*", help="algo que la IA deba saber de la imagen")
-    sub.add_parser("pegar", help="usa lo que copiaste").add_argument("nota", nargs="*")
-    sub.add_parser("ver", help="muestra las últimas ideas")
-    sub.add_parser("prompt", help="copia el prompt de una idea").add_argument("numero", type=int)
-    sub.add_parser("claves", help="copia las claves de otro .env").add_argument("ruta", type=Path)
-    args = parser.parse_args(argv)
-    try:
-        if args.command == "texto":
-            run(text_entry(" ".join(args.texto)), args.n)
-        elif args.command == "imagen":
-            run(image_entry(args.ruta, " ".join(args.nota)), args.n)
-        elif args.command == "pegar":
-            run(clipboard_entry(" ".join(args.nota)), args.n)
-        elif args.command == "ver":
-            show(load_last())
-        elif args.command == "prompt":
-            give_prompt(load_last(), args.numero)
-        elif args.command == "claves":
-            console.print("Claves copiadas: " + ", ".join(import_keys(args.ruta)))
-        else:
-            interactive(args.n)
-    except GuionlisysError as exc:
-        console.print(f"[red]{escape(str(exc))}[/]")
-        return 1
-    except KeyboardInterrupt:
-        return 130
-    return 0
-
-
-if __name__ == "__main__":
-    sys.exit(main())

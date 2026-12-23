@@ -1,7 +1,13 @@
+# Claves: el programa las guarda fuera de aquí (~/.guionlisys), y por si acaso
 .env
-.venv/
-data/
-__pycache__/
+.env.*
+*.env
 
-# Conversación personal y archivos sueltos
+.venv/
+__pycache__/
+build/
+dist/
+data/
+
+# Archivos personales
 *.pdf

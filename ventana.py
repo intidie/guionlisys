@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import os
 import queue
+import sys
 import threading
+import time
 import tkinter as tk
 import webbrowser
 from pathlib import Path
@@ -65,6 +67,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         super().__init__(fg_color=C["bg"])
         self.TkdndVersion = TkinterDnD._require(self)
         self.title("Guionlisys")
+        self.iconbitmap(g.BASE / "assets/icon.ico")
         self.geometry("1120x720")
         self.minsize(860, 560)
         self.background = Background(self)
@@ -325,6 +328,7 @@ class Settings(ctk.CTkToplevel):
         super().__init__(app, fg_color=C["bg"])
         self.app = app
         self.title("Ajustes")
+        self.after(250, lambda: self.winfo_exists() and self.iconbitmap(g.BASE / "assets/icon.ico"))  # ctk pone el suyo
         self.geometry("620x440")
         self.resizable(False, False)
         self.transient(app)
@@ -332,7 +336,7 @@ class Settings(ctk.CTkToplevel):
 
         ctk.CTkLabel(self, text="Claves de IA", font=(UI, 15, "bold"), text_color=C["text"]).pack(
             anchor="w", padx=20, pady=(16, 0))
-        ctk.CTkLabel(self, text="Con una basta. Se guardan solo en este PC, en el archivo .env de Guionlisys.",
+        ctk.CTkLabel(self, text=f"Con una basta. Se guardan solo en este PC: {g.ENV_FILE}",
                      text_color=C["muted"]).pack(anchor="w", padx=20)
         self.entries: Dict[str, ctk.CTkEntry] = {}
         self.results: Dict[str, ctk.CTkLabel] = {}
@@ -360,11 +364,12 @@ class Settings(ctk.CTkToplevel):
         self.visible = ctk.CTkCheckBox(row, text="Mostrar claves", command=self._toggle, text_color=C["text"],
                                        fg_color=C["text"], hover_color="#ffffff", checkmark_color=C["accent_text"])
         self.visible.pack(side="left")
-        ctk.CTkButton(row, text="Traer de deiLafe (.env)…", width=170, command=self.bring, **PLAIN).pack(side="right")
+        ctk.CTkButton(row, text="Traer de otro .env…", width=170, command=self.bring, **PLAIN).pack(side="right")
         row = ctk.CTkFrame(self, fg_color="transparent")
         row.pack(fill="x", side="bottom", padx=20, pady=16)
-        ctk.CTkButton(row, text="Editar mi criterio", width=130, command=lambda: os.startfile(g.CRITERIO),
+        ctk.CTkButton(row, text="Editar mi criterio", width=130, command=lambda: os.startfile(g.own_criterion()),
                       **QUIET).pack(side="left")
+        ctk.CTkLabel(row, text=f"v{g.__version__}", text_color=C["faint"], font=(UI, 11)).pack(side="left", padx=6)
         ctk.CTkButton(row, text="Guardar", width=110, command=self.save, **PRIMARY).pack(side="right")
         ctk.CTkButton(row, text="Cancelar", width=90, command=self.destroy, **QUIET).pack(side="right", padx=8)
 
@@ -390,7 +395,7 @@ class Settings(ctk.CTkToplevel):
         self.app.background.start(lambda: g.check_key(key, value), done)
 
     def bring(self) -> None:
-        path = filedialog.askopenfilename(parent=self, title="El .env de deiLafe",
+        path = filedialog.askopenfilename(parent=self, title="Archivo .env con tus claves",
                                           filetypes=[("Claves", ".env *.env"), ("Todos", "*.*")])
         if not path:
             return
@@ -415,6 +420,24 @@ class Settings(ctk.CTkToplevel):
         self.destroy()
 
 
+def self_test() -> int:
+    """``--probar``: que al .exe no le falte nada (ventana, imágenes, internet). Lo usa GitHub antes de publicarlo."""
+    window = App()
+    window.after(500, window.destroy)
+    window.mainloop()
+    g.encode_image(Image.new("RGB", (8, 8)))
+    for _ in range(3):  # Groq tiene que contestar que esa clave no vale; se reintenta por si es un corte de red
+        answer = g.check_key("GROQ_API_KEY", "clave-de-prueba")
+        if "no válida" in answer:
+            break
+        time.sleep(3)
+    g.DATA.mkdir(parents=True, exist_ok=True)
+    (g.DATA / "probar.txt").write_text(answer, encoding="utf-8")
+    return 0 if "no válida" in answer else 1
+
+
 if __name__ == "__main__":
     ctk.set_appearance_mode("dark")
+    if "--probar" in sys.argv:
+        sys.exit(self_test())
     App().mainloop()

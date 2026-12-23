@@ -11,7 +11,9 @@ import requests
 from PIL import Image
 
 import guionlisys as g
+import terminal
 
+REAL_PATHS = (g.ENV_FILE, g.DATA, g.ULTIMAS, g.HISTORIAL, g.CRITERIO)
 IDEA = {"titulo": "La pecera", "gancho": "Hackearon un casino por la pecera",
         "premisa": 'Entraron por el "termómetro"; nadie lo vio.', "tecnico": "t", "giro": "g", "polemica": "p",
         "pregunta": "¿sí o no?", "verificar": "v", "origen": "entrada"}
@@ -32,7 +34,7 @@ class Tests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.dir = Path(tmp.name)
         for name, value in {"ENV_FILE": self.dir / ".env", "DATA": self.dir / "d", "ULTIMAS": self.dir / "d/u.json",
-                            "HISTORIAL": self.dir / "d/h.jsonl"}.items():
+                            "HISTORIAL": self.dir / "d/h.jsonl", "CRITERIO": self.dir / "criterio.md"}.items():
             p = mock.patch.object(g, name, value)
             p.start()
             self.addCleanup(p.stop)
@@ -58,10 +60,20 @@ class Tests(unittest.TestCase):
 
     def test_check_key(self):
         for code, expected in ((200, ""), (400, "no válida"), (401, "no válida")):
-            with mock.patch.object(g.requests, "get", return_value=reply(code)) as get:
+            with mock.patch.object(requests, "get", return_value=reply(code)) as get:
                 self.assertIn(expected, g.check_key("GROQ_API_KEY", "x"))
                 self.assertEqual(bool(g.check_key("GROQ_API_KEY", "x")), code != 200)
             self.assertEqual(get.call_args.args[0], "https://api.groq.com/openai/v1/models")
+
+    def test_own_criterion_wins(self):
+        self.assertIn("pecera", g.criterion())
+        g.own_criterion().write_text("solo gatos", encoding="utf-8")
+        self.assertEqual(g.own_criterion().read_text(encoding="utf-8"), "solo gatos")
+        self.assertEqual(g.criterion(), "solo gatos")
+
+    def test_user_files_live_outside_the_repo(self):
+        for path in (g.HOME, *REAL_PATHS):
+            self.assertNotIn(g.BASE, [path, *path.parents])
 
     def test_no_keys(self):
         with self.assertRaisesRegex(g.GuionlisysError, "Falta una clave"):
@@ -69,12 +81,12 @@ class Tests(unittest.TestCase):
 
     def test_falls_back_until_one_works(self):
         self.with_keys()
-        with mock.patch.object(g.requests, "post", side_effect=[reply(429), requests.Timeout(),
+        with mock.patch.object(requests, "post", side_effect=[reply(429), requests.Timeout(),
                                                                 reply(content="<think>{no}</think>")]) as post:
             with self.assertRaisesRegex(g.GuionlisysError, "límite gratuito[\\s\\S]*tardó[\\s\\S]*no se entiende"):
                 g.ask_ideas(g.text_entry("hola"))
             self.assertEqual(post.call_count, 3)
-        with mock.patch.object(g.requests, "post", side_effect=[reply(500), reply(content=f"```json\n{GOOD}\n```")]):
+        with mock.patch.object(requests, "post", side_effect=[reply(500), reply(content=f"```json\n{GOOD}\n```")]):
             self.assertEqual(g.ask_ideas(g.text_entry("hola")), [IDEA])
 
     def test_image_goes_reduced_without_metadata_to_vision_model(self):
@@ -83,7 +95,7 @@ class Tests(unittest.TestCase):
         exif = Image.Exif()
         exif[0x010E] = "SECRETO"
         Image.new("RGB", (4000, 2000), "red").save(path, exif=exif)
-        with mock.patch.object(g.requests, "post", return_value=reply(content=GOOD)) as post:
+        with mock.patch.object(requests, "post", return_value=reply(content=GOOD)) as post:
             g.ask_ideas(g.image_entry(path, "nota"))
         body = post.call_args.kwargs["json"]
         self.assertEqual(body["model"], "qwen/qwen3.8-27b")
@@ -120,9 +132,9 @@ class Tests(unittest.TestCase):
     def test_interactive_session(self):
         self.with_keys()
         lines = iter(["más", "un texto [raro]", "más", "1", "9", "salir"])
-        with mock.patch.object(g, "read_line", lambda: next(lines)), mock.patch.object(g, "copy_text") as copy, \
-                mock.patch.object(g.requests, "post", return_value=reply(content=GOOD)) as post:
-            g.interactive(5)
+        with mock.patch.object(terminal, "read_line", lambda: next(lines)), mock.patch.object(g, "copy_text") as copy, \
+                mock.patch.object(requests, "post", return_value=reply(content=GOOD)) as post:
+            terminal.interactive(5)
         self.assertEqual(post.call_count, 2)
         self.assertIn("No repitas estas: La pecera", post.call_args.kwargs["json"]["messages"][1]["content"])
         copy.assert_called_once()
