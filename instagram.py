@@ -157,9 +157,15 @@ def words(text: str) -> set:
 
 def same_story(item: Dict[str, Any], reel: Dict[str, Any]) -> bool:
     """Si el reel es claramente el de esa idea. Ante la duda, no: unir mal le enseñaría algo falso a la IA."""
-    idea, caption = words(f"{item['titulo']} {item['gancho']}"), words(reel["pie"])
-    shared = len(idea & caption)
-    return reel["fecha"] >= item["fecha"] and shared >= 3 and shared >= 0.5 * min(len(idea), len(caption))
+    if reel["fecha"] < item["fecha"]:
+        return False
+    # Por el título o el gancho y, si el guion se escribió aquí, por el pie que llevaba.
+    for own, caption in ((f"{item['titulo']} {item['gancho']}", reel["pie"]), (item["tema"], reel["tema"])):
+        own, caption = words(own), words(caption)
+        shared = len(own & caption)
+        if shared >= 3 and shared >= 0.5 * min(len(own), len(caption)):
+            return True
+    return False
 
 
 def link(item: Dict[str, Any], reel: Dict[str, Any]) -> None:

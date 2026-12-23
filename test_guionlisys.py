@@ -10,7 +10,9 @@ from unittest import mock
 import requests
 from PIL import Image
 
+import analisis
 import cazador
+import guionista
 import guionlisys as g
 import instagram
 import terminal
@@ -37,7 +39,7 @@ class Tests(unittest.TestCase):
         self.dir = Path(tmp.name)
         for name, value in {"ENV_FILE": self.dir / ".env", "DATA": self.dir / "d", "ULTIMAS": self.dir / "d/u.json",
                             "HISTORIAL": self.dir / "d/h.jsonl", "CRITERIO": self.dir / "criterio.md",
-                            "RESULTADOS": self.dir / "d/r.json"}.items():
+                            "RESULTADOS": self.dir / "d/r.json", "HOME": self.dir}.items():
             p = mock.patch.object(g, name, value)
             p.start()
             self.addCleanup(p.stop)
@@ -205,6 +207,152 @@ class Tests(unittest.TestCase):
                 self.assertRegex(g.check_key(g.INSTAGRAM, token), expected)
                 self.assertNotIn(token, g.check_key(g.INSTAGRAM, token))
 
+    def many(self):
+        """30 reels: los de «desmentido» retienen mal y se ven poco; los de «herramienta o truco», al revés."""
+        reels = []
+        for n in range(30):
+            good = n % 2
+            item = instagram.own_entry(self.reel(n, (4000 if good else 1000) + 37 * n, fecha=f"2026-0{1 + n // 10}-1{n % 10}",
+                                                 salto=(40 if good else 60) + n % 7, segundos=10 + n % 5))
+            reels.append({**item, "enfoque": "herramienta o truco" if good else "desmentido", "grupo": "a" if n % 3 else "b"})
+        return reels
+
+    def test_analysis_finds_what_goes_with_views(self):
+        self.assertAlmostEqual(analisis.spearman([1, 2, 3, 4], [10, 20, 30, 4000]), 1)
+        self.assertAlmostEqual(analisis.spearman([1, 2, 2, 4], [9, 5, 5, 1]), -1)
+        self.assertEqual(analisis.spearman([1, 1, 1], [1, 2, 3]), 0)
+        data = analisis.report(self.many())
+        self.assertEqual((data["medidas"][0]["nombre"], data["medidas"][0]["claro"]), ("Pasar de los 3 primeros segundos", True))
+        self.assertLess(data["gancho"]["meta"], 47)
+        self.assertGreater(data["gancho"]["vistas"], data["gancho"]["vistas_peor"])
+        self.assertEqual([m["mes"] for m in data["meses"]], ["ene 2026", "feb 2026", "mar 2026"])
+        self.assertEqual([(e["nombre"], e["claro"]) for e in data["enfoques"]], [("herramienta o truco", True), ("desmentido", True)])
+        self.assertFalse(any(t["claro"] for t in data["temas"]))  # el tema aquí no cambia nada, y tiene que decirlo
+        text = g.lessons(self.many())
+        self.assertIn("rinden más: herramienta o truco", text)
+        self.assertNotIn("- Temas", text)
+        self.assertEqual(analisis.guide([]), "")
+
+    def test_labels_come_from_closed_lists(self):
+        self.with_keys()
+        reels = [instagram.own_entry(self.reel(n, 10)) for n in (1, 2, 3)]
+        tags = [{"n": 1, "grupo": " Seguridad ", "enfoque": "desmentido"}, {"n": 2, "grupo": "x", "enfoque": "inventado"},
+                {"n": 3, "grupo": "seguridad", "enfoque": "herramienta o truco"}, {"n": 9, "grupo": "y", "enfoque": "desmentido"}]
+        with mock.patch.object(requests, "post", return_value=reply(content=json.dumps({"reels": tags}))):
+            found = analisis.label(reels)
+        self.assertEqual(found, {"1": {"grupo": "seguridad", "enfoque": "desmentido"}, "3": {"grupo": "seguridad", "enfoque": "herramienta o truco"}})
+        g.save_results(reels)
+        analisis.apply(found)
+        self.assertEqual([r["reel"] for r in analisis.unlabeled(g.load_results())], ["2"])
+
+    HOOK = "Su tele lo espía en pijama"
+    TALK = (HOOK + " [foto de una tele]. " + "Los pillaron vendiendo lo que usted ve sin avisar ni mierda [foto de una sala]. " * 11
+            + "¿Usted la apagaría, sí o no? [sin imagen]")
+
+    def script(self, **more):
+        return {"ganchos": [self.HOOK, "Otro"], "titulo": "Su tele lo espía", "guion": self.TALK.replace("mierda", "nada").replace("nada", "mierda", 2),
+                "tono": "Humor", "enfoque": "desmentido", "pie": "Nadie leyó el contrato. 📺\n\n#tele #privacidad #vizio", **more}
+
+    def test_script_rules(self):
+        def problems(material="", **more):
+            return " | ".join(guionista.review(guionista.parse_script(json.dumps(self.script(**more))), material))
+
+        self.assertEqual(problems(), "")
+        text = self.script()["guion"]
+        for change, expected in (({"guion": text + " Eran 11.500 teles."}, "cifras no están en el material, quítalas: 11500"),
+                                 ({"guion": text.replace("mierda", "nada")}, "groserías"), ({"tono": "Ultra serio"}, "demasiadas groserías"),
+                                 ({"guion": text + " Cabe destacar eso."}, "«Cabe destacar»"), ({"guion": "Hola. " + text}, "empezar por el gancho"),
+                                 ({"guion": text * 2}, "palabras habladas"), ({"pie": "Comenta SÍ\n#a #b #c"}, "Instagram lo castiga"),
+                                 ({"pie": "Nada"}, "0 hashtags"), ({"pie": self.HOOK + "\n#a #b #c"}, "repite el gancho")):
+            self.assertIn(expected, problems(**change))
+        self.assertEqual(problems("vendieron 11,500 teles", guion=text + " Eran 11.500 teles."), "")
+
+    def test_script_is_researched_fixed_and_saved_with_its_backing(self):
+        self.with_keys()
+        g.save_results(self.many())
+        page = {"type": "browser.open", "output": "L0: \nL1: URL: https://ftc.gov/x\nL2: 11500 teles"}
+        sent, fixes = [], []
+
+        def ai(url, json=None, **_):  # tres escritores a la vez: uno falla, otro incumple dos reglas y otro una
+            asked = json["messages"][-1]["content"]
+            if "tools" in json:
+                return self.researcher("Vendían datos【1†L2】.", [page])
+            if "sin_respaldo" in asked:
+                return reply(content='{"sin_respaldo": []}')
+            if asked.startswith("Corrige"):
+                fixes.append(asked)
+                return self.writer()
+            sent.append(json["messages"])
+            return {"gemini-3.1-flash-lite": self.writer(pie="Nada", ganchos=["Hola a todos"]), "qwen/qwen3.8-27b": self.writer(pie="Nada"),
+                    }.get(json["model"], reply(503))
+
+        with mock.patch.object(requests, "post", side_effect=ai), mock.patch.object(cazador, "get", side_effect=OSError):
+            done = guionista.write("Las teles", "https://a.com/1")
+        self.assertIn("0 hashtags", fixes[0])
+        self.assertNotIn("empezar por el gancho", fixes[0])  # partió del que tenía menos fallos
+        self.assertEqual((done["avisos"], done["fuentes"], done["gancho"]), ([], ["https://ftc.gov/x"], self.HOOK))
+        self.assertEqual(done["otros_ganchos"], ["Hola a todos", "Otro"])  # también los de las versiones descartadas
+        self.assertIn("0 de tus 15 reels de «desmentido»", done["respaldo"][0])
+        self.assertEqual(guionista.load(), [done])
+        self.assertIn("Vendían datos.", sent[0][1]["content"])
+        self.assertIn("Meta del gancho", sent[0][0]["content"])
+
+    def test_script_without_sources_says_so_and_survives_busy_writers(self):
+        self.with_keys()
+
+        def ai(url, json=None, **_):
+            if "tools" in json:
+                return self.researcher("Me acuerdo de que sí", [])  # contestó sin abrir ninguna página
+            if "sin_respaldo" in json["messages"][-1]["content"]:
+                return reply(content='{"sin_respaldo": ["Los pillaron", "Con Inti Net no", "¿Cierto?"]}')
+            self.assertNotIn("Me acuerdo", json["messages"][1]["content"])
+            return self.writer() if json["model"] == "gemini-3.5-flash" else reply(503)
+
+        with mock.patch.object(requests, "post", side_effect=ai):
+            done = guionista.write("Las teles")
+        self.assertIn("ninguna fuente", done["avisos"][0])
+        self.assertEqual(done["avisos"][1], "No lo encontré en las fuentes: «Los pillaron»")
+        self.assertIn("gemini-3.5-flash", done["modelo"])
+
+    @staticmethod
+    def researcher(text, tools):
+        answer = mock.Mock(status_code=200)
+        answer.json.return_value = {"choices": [{"message": {"content": text, "executed_tools": tools}}]}
+        return answer
+
+    def writer(self, **more):
+        return reply(content=json.dumps(self.script(**more)))
+
+    def test_changing_the_hook_keeps_the_rest(self):
+        script = {"titulo": "T", "gancho": "Su tele lo espía.", "otros_ganchos": ["¿Quién mira su tele?", "Lo venden"], "palabras": 1, "segundos": 1,
+                  "guion": "Su tele lo espía [foto de una tele]. Ni mierda."}
+        g.add_result("T", "Su tele lo espía.")
+        for hook, start in (("Lo venden", "Lo venden [foto"), ("¿Quién mira su tele?", "¿Quién mira su tele? [foto"), ("Su tele lo espía.", "Su tele lo espía [foto")):
+            guionista.save([script])
+            guionista.use_hook(script, hook) if hook != script["gancho"] else None
+            script = guionista.load()[0]
+            self.assertTrue(script["guion"].startswith(start), script["guion"])
+            self.assertEqual((script["gancho"], g.load_results()[0]["gancho"], len(set(script["otros_ganchos"]))), (hook, hook, 2))
+        plain = {**script, "guion": "Su tele lo espía. Ni mierda."}
+        guionista.save([plain])
+        guionista.use_hook(plain, "Lo venden")
+        self.assertEqual((guionista.load()[0]["guion"], guionista.load()[0]["palabras"]), ("Lo venden. Ni mierda.", 4))
+
+    def test_script_goes_to_deilafe(self):
+        with mock.patch.object(guionista, "find_deilafe", return_value="x.lnk"), mock.patch.object(guionista.os, "startfile", create=True) as start:
+            guionista.open_deilafe({"titulo": '¿Su "tele" lo espía? ../..', "guion": "Hola ñ", "tono": "Ultra serio"})
+        args = start.call_args.kwargs["arguments"]
+        path = Path(args.split('"')[1])
+        self.assertEqual((path.name, path.parent, path.read_text(encoding="utf-8")), ("Su tele lo espía.txt", g.DATA / "deilafe", "Hola ñ"))
+        self.assertTrue(args.endswith('"--tono=Ultra serio"'))
+        with mock.patch.object(guionista, "find_deilafe", return_value=""), self.assertRaisesRegex(g.GuionlisysError, "No encuentro deiLafe"):
+            guionista.open_deilafe({"titulo": "x", "guion": "x", "tono": "Humor"})
+
+    def test_published_reel_is_recognized_by_the_script_caption(self):
+        g.add_result("Tele", "Su tele lo espía", "Nadie leyó el contrato de su televisor Vizio. Vendían el historial minuto a minuto.")
+        reel = {**self.reel(5, 100, fecha="2999-01-01", pie="Nadie leyó el contrato"), "tema": "Nadie leyó el contrato de su televisor Vizio. Vendían"}
+        self.assertEqual([r["gancho"] for r in instagram.merge(g.load_results(), [reel])], ["Su tele lo espía"])
+
     def test_instagram_token_is_not_an_ai_key(self):
         g.save_keys({g.INSTAGRAM: "t"})
         self.assertEqual((g.load_keys(), g.instagram_token()), ({}, "t"))
@@ -212,14 +360,14 @@ class Tests(unittest.TestCase):
     def test_waits_for_the_minute_limit(self):
         g.ENV_FILE.write_text("GROQ_API_KEY=b\n", encoding="utf-8")
         busy = reply(429, headers={"retry-after": "7"})
-        with mock.patch.object(requests, "post", side_effect=[busy, reply(content=GOOD)]), \
+        with mock.patch.object(requests, "post", side_effect=[busy, busy, reply(content=GOOD)]), \
                 mock.patch.object(g.time, "sleep") as sleep:
             self.assertEqual(g.ask_ideas(g.text_entry("hola")), [IDEA])
         sleep.assert_called_once_with(8)
         with mock.patch.object(requests, "post", return_value=reply(429, headers={"retry-after": "3600"})) as post:
             with self.assertRaises(g.GuionlisysError):
                 g.ask_ideas(g.text_entry("hola"))
-            post.assert_called_once()
+            self.assertEqual(post.call_count, 2)  # los dos modelos de Groq, sin segunda vuelta
 
     def hunt(self, answers, pages):
         """Una caza con titulares y páginas de mentira. ``pages``: enlace -> HTML, o None si no se deja leer."""
@@ -254,7 +402,7 @@ class Tests(unittest.TestCase):
     def test_hunt_keeps_a_short_answer_if_nothing_better_comes(self):
         g.ENV_FILE.write_text("GROQ_API_KEY=b\n", encoding="utf-8")
         page = f"<p>{'Relleno del articulo real, con suficiente texto. ' * 20}</p>"
-        ideas, _ = self.hunt([{"elegidos": [1, 2, 3]}, {"ideas": [{**IDEA, "fuente": 2}]}],
+        ideas, _ = self.hunt([{"elegidos": [1, 2, 3]}, *[{"ideas": [{**IDEA, "fuente": 2}]}] * 2],
                              {f"https://a.com/{n}": page for n in (1, 2, 3)})
         self.assertEqual([i["enlace"] for i in ideas], ["https://a.com/2"])
 
@@ -285,11 +433,11 @@ class Tests(unittest.TestCase):
 
     def test_falls_back_until_one_works(self):
         self.with_keys()
-        with mock.patch.object(requests, "post", side_effect=[reply(429), requests.Timeout(), reply(503),
+        with mock.patch.object(requests, "post", side_effect=[reply(429), requests.Timeout(), reply(503), reply(400), reply(500),
                                                                 reply(content="<think>{no}</think>")]) as post:
             with self.assertRaisesRegex(g.GuionlisysError, "límite gratuito[\\s\\S]*tardó[\\s\\S]*no se entiende"):
                 g.ask_ideas(g.text_entry("hola"))
-            self.assertEqual(post.call_count, 4)
+            self.assertEqual(post.call_count, len(g.MODELOS))
         with mock.patch.object(requests, "post", side_effect=[reply(500), reply(content=f"```json\n{GOOD}\n```")]):
             self.assertEqual(g.ask_ideas(g.text_entry("hola")), [IDEA])
 

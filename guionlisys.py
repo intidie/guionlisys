@@ -17,7 +17,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List
 
-__version__ = "1.3.0"
+__version__ = "1.4.0"
 
 #: Lo que viene con el programa (dentro del .exe, PyInstaller lo deja en _MEIPASS).
 BASE = Path(getattr(sys, "_MEIPASS", None) or Path(__file__).resolve().parent)
@@ -44,13 +44,17 @@ SIN_CLAVE = ("Falta una clave de IA. Ponla en la ventana (Ajustes) o tráela de 
 
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
-#: (servicio, url, clave, modelo para texto, modelo para imágenes), en el orden en que se prueban.
+#: (servicio, url, clave, modelo para texto, modelo para imágenes o ""), en el orden en que se prueban.
 MODELOS = (
     ("Gemini", GEMINI_URL, "GEMINI_API_KEY", "gemini-flash-latest", "gemini-flash-latest"),
     ("Gemini", GEMINI_URL, "GEMINI_API_KEY", "gemini-3.5-flash", "gemini-3.5-flash"),  # cuando el nuevo se satura
     ("Gemini", GEMINI_URL, "GEMINI_API_KEY", "gemini-flash-lite-latest", "gemini-flash-lite-latest"),
-    ("Groq", GROQ_URL, "GROQ_API_KEY", "openai/gpt-oss-120b", "qwen/qwen3.8-27b"),
+    ("Gemini", GEMINI_URL, "GEMINI_API_KEY", "gemini-3.1-flash-lite", "gemini-3.1-flash-lite"),
+    ("Groq", GROQ_URL, "GROQ_API_KEY", "qwen/qwen3.8-27b", "qwen/qwen3.8-27b"),
+    ("Groq", GROQ_URL, "GROQ_API_KEY", "openai/gpt-oss-120b", ""),
 )
+#: Sin esto gastan el cupo gratuito razonando y no llegan a contestar.
+EXTRA = {"qwen/qwen3.8-27b": {"reasoning_effort": "none"}, "openai/gpt-oss-120b": {"reasoning_effort": "low"}}
 
 #: Lo que se pide cuando el usuario no da nada: que el programa busque los temas.
 CAZA = {"tipo": "caza", "texto": "", "imagen": "", "ruta": ""}
@@ -242,12 +246,12 @@ def own_criterion() -> Path:
 def new_result(title: str, hook: str = "", **more: Any) -> Dict[str, Any]:
     """Un tema en Resultados. ``puntos`` es None sin calificar y ``manual`` dice si lo puso el usuario.
 
-    ``reel`` (y ``pie``, ``tema``, ``enlace``, ``datos``) se llenan al leerlo de Instagram. ``oculto``: un reel que el usuario
+    ``grupo`` y ``enfoque`` los pone la IA para el análisis. ``reel`` (y ``pie``, ``tema``, ``enlace``, ``datos``) se llenan al leerlo de Instagram. ``oculto``: un reel que el usuario
     quitó; se conserva para que no vuelva a aparecer en la próxima lectura.
     """
     return {"titulo": title, "gancho": hook, "nota": "", "puntos": None, "manual": False,
             "fecha": f"{datetime.now():%Y-%m-%d}", "reel": "", "pie": "", "tema": "", "enlace": "", "datos": {},
-            "oculto": False, **more}
+            "grupo": "", "enfoque": "", "oculto": False, **more}
 
 
 def load_results() -> List[Dict[str, Any]]:
@@ -256,7 +260,7 @@ def load_results() -> List[Dict[str, Any]]:
         return []
     try:
         results = json.loads(RESULTADOS.read_text(encoding="utf-8"))
-        texts = ("nota", "fecha", "reel", "pie", "tema", "enlace")
+        texts = ("nota", "fecha", "reel", "pie", "tema", "enlace", "grupo", "enfoque")
         return [new_result(str(r["titulo"]), str(r.get("gancho") or ""), **{k: str(r.get(k) or "") for k in texts},
                            puntos=r["puntos"] if r.get("puntos") in PUNTOS else None,
                            manual=bool(r.get("manual", r.get("puntos") in PUNTOS)),  # antes de la 1.3 todos eran a mano
@@ -267,27 +271,52 @@ def load_results() -> List[Dict[str, Any]]:
         raise GuionlisysError(f"No se puede leer {RESULTADOS}. Corrígelo o quítalo de esa carpeta.") from exc
 
 
+def write_json(path: Path, data: Any) -> None:
+    """Escribe aparte y luego cambia el archivo de golpe: un corte a medias no borra lo que había."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    draft = path.with_suffix(".tmp")
+    draft.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    draft.replace(path)
+
+
+def load_option(name: str, default: Any) -> Any:
+    try:
+        return json.loads((DATA / "ajustes.json").read_text(encoding="utf-8")).get(name, default)
+    except (OSError, ValueError, AttributeError):
+        return default
+
+
+def save_option(name: str, value: Any) -> None:
+    path = DATA / "ajustes.json"
+    try:
+        options = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        options = {}
+    write_json(path, {**options, name: value})
+
+
 def save_results(results: List[Dict[str, Any]]) -> None:
-    RESULTADOS.parent.mkdir(parents=True, exist_ok=True)
-    draft = RESULTADOS.with_suffix(".tmp")  # y luego se cambia de golpe: un corte a medias no borra los puntajes
-    draft.write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
-    draft.replace(RESULTADOS)
+    write_json(RESULTADOS, results)
 
 
-def add_result(title: str, hook: str = "") -> bool:
-    """Apunta un tema para calificarlo después. False si ya estaba."""
+def add_result(title: str, hook: str = "", caption: str = "") -> bool:
+    """Apunta un tema para calificarlo después. False si ya estaba. Con ``caption`` se reconoce luego su reel."""
     title = " ".join(title.split())
     if not title:
         raise GuionlisysError("Escribe de qué era el reel.")
     results = load_results()
     if any((r["titulo"].lower(), r["gancho"]) == (title.lower(), hook) for r in results):
         return False
-    save_results([new_result(title, hook)] + results)
+    save_results([new_result(title, hook, tema=" ".join(caption.split())[:180])] + results)
     return True
 
 
-def lessons(results: List[Dict[str, Any]]) -> str:
-    """Lo que la IA debe aprender de los reels publicados: los que más se salieron de lo normal, para bien y para mal."""
+def lessons(results: List[Dict[str, Any]], short: bool = False) -> str:
+    """Lo que la IA debe aprender de los reels publicados: los que más se salieron de lo normal, para bien y para mal.
+
+    ``short`` deja solo los extremos: para escribir un guion hay que dejarle sitio al material.
+    """
+    import analisis
     import instagram
 
     usual = instagram.normal(results)
@@ -310,9 +339,11 @@ def lessons(results: List[Dict[str, Any]]) -> str:
         return f"\n{title}:\n" + "\n".join(lines) + "\n" if lines else ""
 
     body = (section("EXTRAORDINARIOS (lo que más pesa: búscale lo que tienen en común)", 5, 6)
-            + section("Funcionaron", 4, 5) + section("FRACASARON (huye de esto)", 1, 6) + section("Flojos", 2, 4))
+            + ("" if short else section("Funcionaron", 4, 5)) + section("FRACASARON (huye de esto)", 1, 4 if short else 6)
+            + ("" if short else section("Flojos", 2, 4)))
+    found = analisis.guide(results)
     if not body:
-        return ""
+        return found
     text = f"## Cómo le fue de verdad a lo que publicó el usuario ({len(rated)} calificados)\n{body}"
     text += ("\nVan del más fuerte al más débil de su lado. Un extraordinario pesa como tres que solo funcionaron. Fíjate en qué "
              "comparten (tipo de tema, de premisa, de gancho) y en qué se diferencian de los que fracasaron. Pon primero las "
@@ -324,6 +355,8 @@ def lessons(results: List[Dict[str, Any]]) -> str:
         shown = {**usual, "retenidos": 100 - usual.get("retenidos", 0), "pasados": 100 * usual.get("pasados", 0)}
         text += " Lo normal suyo: " + ", ".join(
             form.format(instagram.number(shown[k], "salto" if k == "retenidos" else k)) for k, form in names.items() if k in usual) + "."
+    if found:
+        text += f"\n\n{found}"
     if len(rated) < 10:
         text += " Son pocos datos: tómalos como pista, no como regla. El criterio de arriba sigue mandando."
     return text
@@ -382,10 +415,11 @@ def ask_ideas(entry: Dict[str, str], count: int = 5, avoid: List[str] | None = N
 
 
 def ask_ai(messages: List[Dict[str, Any]], parse: Callable[[str], Any], on_model: Callable[[str], None],
-           image: bool = False, temperature: float = 0.9, fast: bool = False) -> Any:
+           image: bool = False, temperature: float = 0.9, fast: bool = False, timeout: int = TIMEOUT,
+           only: str = "") -> Any:
     """Prueba los modelos en orden hasta que ``parse`` acepte una respuesta. ``on_model`` recibe cuál se está probando.
 
-    ``fast`` empieza por Groq: responde en un segundo y basta para tareas que no son escribir.
+    ``fast`` empieza por Groq: responde en un segundo y basta para tareas que no son escribir. ``only`` usa un solo modelo.
     Si todos fallan y alguno solo pide esperar unos segundos (el límite por minuto), espera y prueba otra vez.
     """
     import requests  # aquí y no arriba: así la ventana abre antes
@@ -396,14 +430,16 @@ def ask_ai(messages: List[Dict[str, Any]], parse: Callable[[str], Any], on_model
     for last_round in (False, True):
         failures, waits = [], []
         for service, url, key, text_model, image_model in (MODELOS[::-1] if fast else MODELOS):
-            if key not in keys:
+            if key not in keys or only not in ("", text_model):
                 continue
             model = image_model if image else text_model
+            if not model:
+                continue
             body = {"model": model, "messages": messages, "temperature": temperature,
-                    "response_format": {"type": "json_object"}}
+                    "response_format": {"type": "json_object"}, **EXTRA.get(model, {})}
             try:
                 on_model(f"{service} ({model})")
-                reply = requests.post(url, json=body, timeout=TIMEOUT, headers={"Authorization": f"Bearer {keys[key]}"})
+                reply = requests.post(url, json=body, timeout=timeout, headers={"Authorization": f"Bearer {keys[key]}"})
                 if reply.status_code != 200:
                     failures.append(f"{model}: {explain_status(reply.status_code)}")
                     wait = str(reply.headers.get("retry-after") or "")
@@ -412,7 +448,7 @@ def ask_ai(messages: List[Dict[str, Any]], parse: Callable[[str], Any], on_model
                     continue
                 return parse(reply.json()["choices"][0]["message"]["content"] or "")
             except requests.Timeout:
-                failures.append(f"{model}: tardó más de {TIMEOUT} s")
+                failures.append(f"{model}: tardó más de {timeout} s")
             except requests.ConnectionError:
                 failures.append(f"{model}: sin conexión")
             except (ValueError, KeyError, IndexError, TypeError, AttributeError):
@@ -455,13 +491,18 @@ def load_last() -> Dict[str, Any]:
 
 
 def skill_prompt(batch: Dict[str, Any], number: int) -> str:
+    """La idea como pedido para pegar en Claude."""
+    return "Usa la skill reel-guionista y hazme el guion de esta idea:\n\n" + idea_card(batch, number)
+
+
+def idea_card(batch: Dict[str, Any], number: int) -> str:
     ideas = batch["ideas"]
     if not 1 <= number <= len(ideas):
         raise GuionlisysError(f"Elige una idea del 1 al {len(ideas)}.")
     idea = ideas[number - 1]
     # La skill separa las ideas por comillas y «;»: dentro de la idea no puede haber ninguno de los dos.
     topic = re.sub(r"[\"“”«»]", "", f"{idea['titulo']}: {idea['premisa']}").replace(";", ",")
-    lines = ["Usa la skill reel-guionista y hazme el guion de esta idea:", "", f'"{topic}"', "", "Ficha de Guionlisys:"]
+    lines = [f'"{topic}"', "", "Ficha de Guionlisys:"]
     for label, field in (("Gancho", "gancho"), ("Técnico", "tecnico"), ("Giro", "giro"), ("Polémica", "polemica"),
                          ("Pregunta", "pregunta"), ("Verificar", "verificar")):
         if idea[field]:

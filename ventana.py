@@ -16,19 +16,13 @@ import customtkinter as ctk
 from PIL import Image
 from tkinterdnd2 import DND_FILES, TkinterDnD
 
-import cazador  # noqa: F401 - para que PyInstaller lo incluya
+import analisis
+import guionista
 import guionlisys as g
 import instagram
-
-#: La misma paleta de deiLafe: grises y un solo acento.
-C = {"bg": "#121212", "surface": "#171717", "raised": "#1f1f1f", "field": "#1a1a1a", "line": "#2b2b2b",
-     "hover": "#2a2a2a", "text": "#e7e5e1", "muted": "#9a978f", "faint": "#77746e", "accent_text": "#121212",
-     "ok": "#8fb996", "warn": "#d4b26a", "err": "#d98478"}
-UI = "Segoe UI"
-PRIMARY = {"fg_color": C["text"], "hover_color": "#ffffff", "text_color": C["accent_text"],
-           "text_color_disabled": C["accent_text"], "font": (UI, 13, "bold")}
-PLAIN = {"fg_color": C["raised"], "hover_color": C["hover"], "text_color": C["text"], "text_color_disabled": C["faint"]}
-QUIET = {"fg_color": "transparent", "hover_color": C["hover"], "text_color": C["muted"]}
+from estilo import C, PLAIN, PRIMARY, QUIET, UI, Window
+from ventana_analisis import Analysis
+from ventana_guiones import Scripts
 
 #: (variable, nombre, para qué, dónde se consigue)
 APIS = (("GEMINI_API_KEY", "Gemini", "La principal: texto e imágenes. Gratis, con límite de uso.",
@@ -83,7 +77,9 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.labels: List[ctk.CTkLabel] = []
         self.settings: Settings | None = None
         self.results: Results | None = None
-        self.syncing = False
+        self.scripts: Scripts | None = None
+        self.analysis: Analysis | None = None
+        self.syncing = self.labeling = False
 
         self.grid_columnconfigure(0, weight=2, uniform="col")
         self.grid_columnconfigure(1, weight=3, uniform="col")
@@ -112,7 +108,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         bar.grid(row=0, column=0, columnspan=2, sticky="ew", padx=16, pady=(12, 10))
         ctk.CTkLabel(bar, text="Guionlisys", font=(UI, 18, "bold"), text_color=C["text"]).pack(side="left")
         ctk.CTkButton(bar, text="Ajustes", width=90, command=self.open_settings, **PLAIN).pack(side="right")
-        ctk.CTkButton(bar, text="Resultados", width=100, command=self.open_results, **PLAIN).pack(side="right", padx=8)
+        for name, command in (("Análisis", self.open_analysis), ("Resultados", self.open_results), ("Guiones", self.open_scripts)):
+            ctk.CTkButton(bar, text=name, width=100, command=command, **PLAIN).pack(side="right", padx=(0, 8))
 
     def _build_input(self) -> None:
         side = ctk.CTkFrame(self, fg_color=C["surface"])
@@ -156,7 +153,9 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                                   command=self.generate_more, **PLAIN)
         self.more.pack(side="left", padx=(8, 0))
         self.status = ctk.CTkLabel(side, text="", text_color=C["muted"], anchor="w", justify="left", wraplength=360)
-        self.status.grid(row=5, column=0, sticky="ew", padx=14, pady=(0, 12))
+        self.direct = ctk.CTkButton(side, text="Escribir el guion de esto", height=34, command=self.script_this, **PLAIN)
+        self.direct.grid(row=5, column=0, sticky="ew", padx=14, pady=(0, 10))
+        self.status.grid(row=6, column=0, sticky="ew", padx=14, pady=(0, 12))
         side.bind("<Configure>", lambda e: self.status.configure(
             wraplength=max(200, int(e.width / self._get_window_scaling()) - 36)))
 
@@ -323,9 +322,12 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         else:
             ctk.CTkLabel(foot, text="Sale de lo que pasaste" if known else "De memoria de la IA: puede estar mal",
                          text_color=C["ok" if known else "warn"], font=(UI, 12)).pack(side="left")
-        button = ctk.CTkButton(foot, text="Copiar prompt", width=120, **PLAIN)
+        make = ctk.CTkButton(foot, text="Crear guion", width=110, **PRIMARY)
+        make.configure(command=lambda: self.script_idea(number, make))
+        make.pack(side="right")
+        button = ctk.CTkButton(foot, text="Copiar prompt", width=110, **QUIET)
         button.configure(command=lambda: self.copy_prompt(number, button))
-        button.pack(side="right")
+        button.pack(side="right", padx=6)
 
     def _wrap(self, _event: Any = None) -> None:
         width = int(self.list._parent_canvas.winfo_width() / self._get_window_scaling()) - 50
@@ -346,6 +348,51 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         if self.results and self.results.winfo_exists():
             self.results.refresh()
 
+    # -------------------------------------------------------------- guiones
+
+    def script_idea(self, number: int, button: ctk.CTkButton) -> None:
+        idea, batch = self.batch["ideas"][number - 1], self.batch
+        self._write(lambda step: guionista.write(g.idea_card(batch, number), idea.get("enlace", ""), on_step=step), button, idea["titulo"])
+
+    def script_this(self) -> None:
+        """El guion de lo que hay escrito o de la imagen, sin pasar por las ideas."""
+        note = self.text.get("1.0", "end").strip()
+        entry = {**self.image, "texto": note} if self.image else self._try(lambda: g.text_entry(note))
+        if entry:
+            self._write(lambda step: guionista.write(entry["texto"], image=entry["imagen"], on_step=step), self.direct, "")
+
+    def _write(self, work: Callable[[Callable[[str], None]], Dict[str, Any]], button: ctk.CTkButton, title: str) -> None:
+        if not g.load_keys():
+            self.say("Falta una clave: pégala en Ajustes.", "warn")
+            self.open_settings()
+            return
+        name = button.cget("text")
+        button.configure(state="disabled", text="Escribiendo…")
+
+        def done(script: Dict[str, Any] | None, error: Exception | None) -> None:
+            if button.winfo_exists():
+                button.configure(state="normal", text=name)
+            if error:
+                self.say(str(error) if isinstance(error, (g.GuionlisysError, OSError)) else f"No pude escribir el guion: {type(error).__name__}", "err")
+                return
+            # El gancho y el pie de verdad: con ellos se reconoce el reel cuando se publique.
+            self._try(lambda: g.add_result(title or script["titulo"], script["gancho"], script["pie"]))
+            if self.results and self.results.winfo_exists():
+                self.results.refresh()
+            self.say(f"Guion listo: {script['titulo']}. Léelo antes de grabarlo.", "ok")
+            self.open_scripts()
+            self.scripts.refresh()
+            if g.load_option("abrir_deilafe", True) and guionista.find_deilafe():
+                self.scripts.deilafe(script)
+
+        self.background.start(lambda: work(lambda m: self.background.send(self.say, m)), done)
+
+    def open_scripts(self) -> None:
+        if self.scripts and self.scripts.winfo_exists():
+            self.scripts.focus()
+        else:
+            self.scripts = Scripts(self)
+
     # -------------------------------------------------------------- ajustes
 
     def open_settings(self) -> None:
@@ -361,6 +408,31 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self.results.focus()
         elif self._try(g.load_results) is not None:
             self.results = Results(self)
+
+    def open_analysis(self) -> None:
+        if self.analysis and self.analysis.winfo_exists():
+            self.analysis.focus()
+        else:
+            self.analysis = Analysis(self)
+        self.label_reels()
+
+    def label_reels(self) -> None:
+        """La IA pone el tema y el enfoque a los reels que no los tienen, para poder compararlos."""
+        results = self._try(g.load_results)
+        if self.labeling or not results or not g.load_keys() or not analisis.unlabeled(results):
+            return
+        self.labeling = True
+
+        def done(tags: Dict[str, Dict[str, str]] | None, error: Exception | None) -> None:
+            self.labeling = False
+            if error:
+                return  # se reintenta en la próxima lectura; el resto del análisis no lo necesita
+            self._try(lambda: analisis.apply(tags))
+            for window in (self.results, self.analysis):
+                if window and window.winfo_exists():
+                    window.refresh()
+
+        self.background.start(lambda: analisis.label(results), done)
 
     def sync(self) -> None:
         """Lee los reels de Instagram en segundo plano y actualiza los puntajes."""
@@ -387,7 +459,10 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                 return
             if self.results and self.results.winfo_exists():
                 self.results.refresh()
+            if self.analysis and self.analysis.winfo_exists():
+                self.analysis.refresh()
             self._synced(f"Instagram: {len(reels)} reels leídos." if reels else "Tu cuenta no tiene reels todavía.", "ok")
+            self.label_reels()
 
         self.background.start(lambda: instagram.fetch(token), done)
 
@@ -399,18 +474,12 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self.say(message, "err")
 
 
-class Results(ctk.CTkToplevel):
+class Results(Window):
     """Los temas usados y cómo les fue. Cada cambio se guarda al momento y cuenta para las próximas ideas."""
 
     def __init__(self, app: App) -> None:
-        super().__init__(app, fg_color=C["bg"])
-        self.app = app
-        self.title("Resultados")
-        self.geometry("800x680")
+        super().__init__(app, "Resultados", "800x680")
         self.minsize(700, 400)
-        self.transient(app)
-        self.after(80, self.focus)
-        self.after(250, lambda: self.winfo_exists() and self.iconbitmap(g.BASE / "assets/icon.ico"))
         self.shown = FILAS
 
         row = ctk.CTkFrame(self, fg_color="transparent")
@@ -598,16 +667,10 @@ class Results(ctk.CTkToplevel):
         self._rescore()
 
 
-class Settings(ctk.CTkToplevel):
+class Settings(Window):
     def __init__(self, app: App) -> None:
-        super().__init__(app, fg_color=C["bg"])
-        self.app = app
-        self.title("Ajustes")
-        self.after(250, lambda: self.winfo_exists() and self.iconbitmap(g.BASE / "assets/icon.ico"))  # ctk pone el suyo
-        self.geometry("640x560")
+        super().__init__(app, "Ajustes", "640x560")
         self.resizable(False, False)
-        self.transient(app)
-        self.after(80, self.focus)
 
         ctk.CTkLabel(self, text="Claves", font=(UI, 15, "bold"), text_color=C["text"]).pack(
             anchor="w", padx=20, pady=(16, 0))
@@ -643,6 +706,8 @@ class Settings(ctk.CTkToplevel):
         row = ctk.CTkFrame(self, fg_color="transparent")
         row.pack(fill="x", side="bottom", padx=20, pady=16)
         ctk.CTkButton(row, text="Editar mi criterio", width=130, command=lambda: os.startfile(g.own_criterion()),
+                      **QUIET).pack(side="left")
+        ctk.CTkButton(row, text="Editar mi voz", width=110, command=lambda: os.startfile(guionista.own_style()),
                       **QUIET).pack(side="left")
         ctk.CTkLabel(row, text=f"v{g.__version__}", text_color=C["faint"], font=(UI, 11)).pack(side="left", padx=6)
         ctk.CTkButton(row, text="Guardar", width=110, command=self.save, **PRIMARY).pack(side="right")

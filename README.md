@@ -1,7 +1,7 @@
 # Guionlisys
 
-Busca historias reales y raras de tecnología e internet y te las da como ideas para guiones de reels: gancho, giro,
-detalle técnico y la opinión que pone a la gente a discutir. También saca ideas de un texto o una imagen que le pases.
+Busca historias reales y raras de tecnología e internet, escribe el guion del reel con su pie de Instagram y aprende de cómo
+les fue a los que ya publicaste. También trabaja con un texto o una imagen que le pases.
 
 [![Descargar Guionlisys.exe](https://img.shields.io/badge/Descargar-Guionlisys.exe-2f6feb?style=for-the-badge&logo=windows)](https://github.com/intidie/guionlisys/releases/latest/download/Guionlisys.exe)
 
@@ -16,8 +16,27 @@ detalle técnico y la opinión que pone a la gente a discutir. También saca ide
 3. Pulsa **Búscame temas** (tarda hasta un minuto). O escribe algo que viste, arrastra o pega (Ctrl+V) una imagen, y
    pulsa **Dame ideas**.
 
-**Copiar prompt** deja la idea lista para la skill `reel-guionista` de Claude, que investiga y escribe el guion. Está en
-[`skill/`](skill/).
+4. Pulsa **Crear guion** en la idea que te guste, o **Escribir el guion de esto** para ir directo desde tu texto o imagen.
+
+## Los guiones
+
+Crear uno tarda de medio minuto a dos, según lo cargadas que estén las IA gratuitas. El programa:
+
+1. **Investiga**: lee el artículo de la idea y busca en la web (con la clave de Groq).
+2. **Escribe** tres versiones a la vez y se queda con la mejor, según [`guion.md`](guion.md): gancho de 10 palabras, voz de parcero con malicia y groserías, pistas visuales entre
+   `[ ]`, pregunta que divide y pie con palabras de búsqueda. Le pasa también tus mejores y peores reels.
+3. **Revisa** con reglas fijas (duración, gancho, cifras que no están en las fuentes, frases de robot, hashtags, cebo que
+   Instagram castiga) y con otra IA, que busca afirmaciones sin respaldo. Lo que falla se corrige hasta dos veces.
+
+En **Guiones** queda cada uno con sus fuentes, otros ganchos (con **Usar** cambias el del guion) y qué dicen tus números sobre reels parecidos. Eso es
+una pista sacada de lo que ya publicaste, no una garantía. Cuando lo publiques, Guionlisys sabrá con qué gancho lo grabaste y
+cuánta gente retuvo. Lo que no se pudo corregir sale como "Revisa": **lee el guion y sus
+fuentes antes de grabarlo**.
+
+Al terminar se abre deiLafe (el programa que hace los videos) con el guion puesto, si está instalado (busca su acceso directo). Se
+puede apagar en **Guiones**. Con **Ajustes → Editar mi voz** cambias cómo escribe.
+
+**Copiar prompt** es la alternativa: deja la idea lista para la skill `reel-guionista` de Claude, que está en [`skill/`](skill/).
 
 ## De dónde salen los temas
 
@@ -55,6 +74,13 @@ Cada vez que pides ideas, la IA recibe los extraordinarios, los que fracasaron y
 los otros. Cuando publicas una idea de aquí, el programa intenta reconocer su reel por el pie; si no lo logra, elígelo en
 "¿Cuál reel es?".
 
+### Análisis
+
+**Análisis** usa los reels con más de 7 días (al menos 10) para decirte tu meta de gancho, qué va de la mano con las vistas, cómo
+vas mes a mes y qué enfoques y temas te rinden más. Son medianas, correlación de Spearman y márgenes por remuestreo: cuando una
+diferencia podría ser casualidad, lo dice. Muestra qué cosas van juntas, no cuál causa la otra. Lo que sí es claro se le pasa a la
+IA.
+
 ### Conectar Instagram
 
 Necesitas una cuenta profesional y una app propia en [Meta for Developers](https://developers.facebook.com/apps/), que puede
@@ -71,8 +97,8 @@ quedarse sin publicar:
 Se guardan solo en tu PC, en `%USERPROFILE%\.guionlisys`, fuera de la carpeta del programa y del código:
 
 - `.env`: las claves y el token de Instagram, en texto sin cifrar. No compartas ese archivo.
-- `data/`: las ideas que te han salido, tus puntajes, las cifras de tus reels y las capturas que pegaste.
-- `criterio.md`: tu criterio, si lo editas.
+- `data/`: las ideas que te han salido, tus guiones y puntajes, las cifras de tus reels y las capturas que pegaste.
+- `criterio.md` y `guion.md`: tu criterio y tu voz, si los editas.
 
 Los textos, las imágenes, los artículos encontrados y los reels calificados (el pie y sus cifras) se envían a Gemini o a Groq, que es quien responde. Las imágenes van reducidas y sin
 metadatos.
@@ -99,9 +125,10 @@ python -m venv .venv
 
 ## Pendiente
 
-1. Buscar también en Reddit (bloquea a los programas sin cuenta).
-2. En deiLafe, el programa que hace los videos: escuchar el guion dentro de la herramienta.
-3. En deiLafe: diccionario de pronunciación para Loquendo (se muestra "Facebook", se lee "féisbuk").
-4. Más ejemplos en la skill.
-5. Buscar en X con la API de Grok, si Reddit se queda corto.
-6. En deiLafe: estética propia para los videos.
+1. Publicar el reel en Instagram desde aquí.
+2. Buscar también en Reddit (bloquea a los programas sin cuenta).
+3. En deiLafe, el programa que hace los videos: escuchar el guion dentro de la herramienta.
+4. En deiLafe: diccionario de pronunciación para Loquendo (se muestra "Facebook", se lee "féisbuk").
+5. Más ejemplos en la skill.
+6. Buscar en X con la API de Grok, si Reddit se queda corto.
+7. En deiLafe: estética propia para los videos.

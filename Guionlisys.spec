@@ -1,7 +1,7 @@
 # pyinstaller Guionlisys.spec  ->  dist/Guionlisys.exe
 a = Analysis(
     ["ventana.py"],
-    datas=[("criterio.md", "."), ("assets/icon.ico", "assets")],
+    datas=[("criterio.md", "."), ("assets/icon.ico", "assets"), ("guion.md", ".")],
     excludes=["rich", "pygments", "unittest", "pydoc", "numpy", "PIL._avif", "setuptools", "pip"],
     optimize=2,
 )
