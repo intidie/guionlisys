@@ -62,7 +62,7 @@ def own_style() -> Path:
 # ---------------------------------------------------------------- investigar
 
 def research(idea: str) -> Dict[str, Any]:
-    """Lo que Groq (o Claude, si Groq no contesta) encuentra en la web: resumen, páginas y su texto. Vacío si no se pudo."""
+    """Lo que Groq (o un respaldo, si Groq no contesta) encuentra en la web: resumen, páginas y su texto. Vacío si no se pudo."""
     import requests
 
     empty = {"resumen": "", "fuentes": [], "texto": ""}
@@ -88,9 +88,9 @@ def research(idea: str) -> Dict[str, Any]:
                 return {"resumen": text, "fuentes": list(dict.fromkeys(links)), "texto": "\n".join(pages)}
         except (requests.RequestException, ValueError, KeyError, IndexError, TypeError, AttributeError):
             continue
-    if not answered and respaldo.claude_key():  # si Groq contestó y no encontró nada, no se gasta en repetirlo
+    if not answered:  # si Groq contestó y no encontró nada, no se gasta en repetirlo
         try:
-            text, links = respaldo.search_claude(ask)
+            text, links = respaldo.search_web(ask)
             if text and links:
                 return {"resumen": text, "fuentes": links, "texto": ""}
         except (g.GuionlisysError, requests.RequestException, ValueError, KeyError, TypeError, AttributeError):

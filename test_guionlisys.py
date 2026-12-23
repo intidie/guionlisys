@@ -3,6 +3,7 @@ import base64
 import http.server
 import io
 import json
+import sys
 import tempfile
 import threading
 import unittest
@@ -595,6 +596,28 @@ class Tests(unittest.TestCase):
             self.assertEqual(asked[-1][1]["model"], "dos:4b")
             with self.assertRaisesRegex(g.GuionlisysError, "no lee imágenes"):
                 g.ask_ideas({**g.text_entry("hola"), "tipo": "imagen", "imagen": "data:image/jpeg;base64,QUJD"})
+
+    def test_own_command_goes_first_and_searches(self):
+        g.save_keys({g.CLAUDE_KEY: "c"})
+        code = "import sys, os; sys.stdin.buffer.read(); assert 'ANTHROPIC_API_KEY' not in os.environ; sys.stdout.buffer.write(%r.encode())"
+        g.os.environ[g.CLAUDE_KEY] = "no debe pasar"
+        found = "Pasó en 2017.\n\n**FUENTES:**\n- https://a.com/x\n- <https://b.com>"
+        g.save_option("comando", {"nombre": "Mi IA", "escribir": [sys.executable, "-c", code % GOOD],
+                                  "buscar": [sys.executable, "-c", code % found]})
+        with mock.patch.object(requests, "post") as post:
+            self.assertEqual(g.ask_ideas(g.text_entry("hola ñ")), [IDEA])
+            self.assertEqual(guionista.research("x"), {"resumen": "Pasó en 2017.", "fuentes": ["https://a.com/x", "https://b.com"], "texto": ""})
+            post.assert_not_called()
+            post.return_value = claude(GOOD)  # si el comando falla, sigue el siguiente
+            g.save_option("comando", {"escribir": [sys.executable, "-c", "raise SystemExit('sin sesión')"]})
+            self.assertEqual(g.ask_ideas(g.text_entry("hola")), [IDEA])
+            post.assert_called_once()
+        g.save_keys({g.CLAUDE_KEY: ""})
+        with self.assertRaisesRegex(g.GuionlisysError, "Comando propio: sin sesi"):
+            g.ask_ideas(g.text_entry("hola"))
+        for wrong in ("x", {"escribir": "x"}, {}):
+            g.save_option("comando", wrong)
+            self.assertFalse(g.has_ai())
 
     def test_local_model_missing(self):
         g.save_option("local", True)

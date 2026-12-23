@@ -1,9 +1,12 @@
-"""Las IA de respaldo: Claude (de pago) y un modelo que corre en el PC. Entran cuando Gemini y Groq no contestan.
+"""Las IA de respaldo: un comando propio, Claude (de pago) y un modelo que corre en el PC. Entran cuando Gemini y Groq no contestan.
 
-Las dos las activa el usuario en Ajustes: Claude con su propia clave, y el modelo local con una casilla.
+Claude y el modelo local se activan en Ajustes. El comando propio, solo a mano en data/ajustes.json (ver ``own_command``).
 """
 from __future__ import annotations
 
+import os
+import re
+import subprocess
 from typing import Any, Callable, Dict, Iterator, List, Tuple
 
 import guionlisys as g
@@ -12,7 +15,7 @@ CLAUDE_API = "https://api.anthropic.com/v1"
 CLAUDE = "claude-opus-5-6"
 OLLAMA = "http://127.0.0.1:11434"      # con «localhost», Windows prueba antes IPv6 y tarda más
 LM_STUDIO = "http://127.0.0.1:1234/v1"
-ESPERA_CLAUDE, ESPERA_LOCAL = 240, 900  # segundos: sin una buena gráfica, un modelo local tarda minutos
+ESPERA_CLAUDE, ESPERA_COMANDO, ESPERA_LOCAL = 240, 300, 900  # segundos: sin una buena gráfica, un modelo local tarda minutos
 RECOMENDADO = "gemma3:4b"              # cabe en un PC de 8-16 GB y lee imágenes
 
 Messages = List[Dict[str, Any]]
@@ -27,11 +30,13 @@ def use_local() -> bool:
 
 
 def ready() -> bool:
-    return bool(claude_key() or use_local())
+    return bool(own_command() or claude_key() or use_local())
 
 
 def spares(image: bool, allowed: str, quick: bool) -> Iterator[Tuple[str, Callable[[Messages, float], str]]]:
-    """Los respaldos activados: (nombre, cómo preguntarle). Claude va primero: escribe mejor y tarda segundos."""
+    """Los respaldos activados: (nombre, cómo preguntarle). Del que mejor escribe por menos plata al último recurso."""
+    if "claude" in allowed and (command := own_command()):
+        yield command["nombre"], lambda messages, _temperature: run_command(command["escribir"], as_text(messages, image))
     if "claude" in allowed and claude_key():
         yield f"Claude ({CLAUDE})", lambda messages, _temperature: ask_claude(messages, "low" if quick else "medium")
     if "local" in allowed and use_local():
@@ -39,6 +44,62 @@ def spares(image: bool, allowed: str, quick: bool) -> Iterator[Tuple[str, Callab
         wanted = g.load_option("modelo_local", "")
         server, model = next((m for m in found if m[1] == wanted), found[0] if found else ("", ""))
         yield f"Local ({model or 'sin modelo'})", lambda messages, temperature: ask_local(server, model, messages, temperature, image)
+
+
+# ---------------------------------------------------------------- comando propio
+
+def own_command() -> Dict[str, Any]:
+    """Un programa del usuario que lee el pedido por la entrada estándar y escribe la respuesta. {} si no hay.
+
+    En data/ajustes.json: {"comando": {"nombre": "Mi IA", "escribir": ["C:/mi-ia.exe", "--opcion"], "buscar": [...]}}
+    ``buscar`` es opcional: el comando que investiga en la web.
+    """
+    command = g.load_option("comando", {})
+    if not isinstance(command, dict) or not isinstance(command.get("escribir"), list) or not command["escribir"]:
+        return {}
+    return {"nombre": str(command.get("nombre") or "Comando propio"), "escribir": [str(a) for a in command["escribir"]],
+            "buscar": [str(a) for a in command.get("buscar") or []]}
+
+
+def as_text(messages: Messages, image: bool) -> str:
+    if image:
+        raise g.GuionlisysError("no lee imágenes")
+    names = {"system": "INSTRUCCIONES", "user": "PEDIDO", "assistant": "TU RESPUESTA ANTERIOR"}
+    return "\n\n".join(f"# {names[m['role']]}\n\n{m['content']}" for m in messages)
+
+
+def run_command(command: List[str], ask: str) -> str:
+    # Sin lo que mete el .exe para sí mismo, y sin claves: el comando usa las suyas.
+    env = {k: v for k, v in os.environ.items()
+           if k not in ("TCL_LIBRARY", "TK_LIBRARY", "TCLLIBPATH", g.CLAUDE_KEY, *g.KEYS) and not k.startswith("_PYI")}
+    g.DATA.mkdir(parents=True, exist_ok=True)
+    try:
+        done = subprocess.run(command, input=ask.encode(), capture_output=True, timeout=ESPERA_COMANDO, env=env, cwd=g.DATA,
+                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except subprocess.TimeoutExpired as exc:
+        raise g.GuionlisysError("tardó demasiado") from exc
+    except OSError as exc:
+        raise g.GuionlisysError(f"no se pudo abrir {command[0]}") from exc
+    answer = done.stdout.decode("utf-8", "replace").strip()
+    if done.returncode or not answer:
+        detail = done.stderr.decode("utf-8", "replace").strip() or answer
+        raise g.GuionlisysError(detail[-200:] or f"terminó con error {done.returncode}")
+    return answer
+
+
+def search_web(ask: str) -> Tuple[str, List[str]]:
+    """Investiga con el comando propio o, si no hay o falla, con Claude: (resumen, enlaces)."""
+    if command := own_command().get("buscar"):
+        try:
+            answer = run_command(command, ask + "\n\nTermina con una línea que diga FUENTES: y debajo, uno por línea, los enlaces "
+                                                "de las páginas de donde salieron los datos.")
+            text, _, sources = answer.rpartition("FUENTES:")
+            links = re.findall(r"https?://[^\s)>\]*]+", sources)
+            if text and links:
+                return text.strip(" \n*#"), list(dict.fromkeys(links))
+        except g.GuionlisysError:
+            pass
+    return search_claude(ask) if claude_key() else ("", [])
 
 
 # ---------------------------------------------------------------- Claude

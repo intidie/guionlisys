@@ -48,6 +48,9 @@ En **Ajustes** puedes activar dos respaldos. Solo entran cuando las gratuitas no
   web y sin una buena gráfica tarda varios minutos. Para empezar: instala Ollama, escribe `ollama pull gemma3:4b` en una
   terminal (unos 3 GB) y pulsa **Buscar** en Ajustes.
 
+Si tienes otro programa que recibe un texto y responde con otro, puedes usarlo antes que esos dos: escríbelo en `data/ajustes.json`
+como `"comando": {"nombre": "Mi IA", "escribir": ["C:/mi-ia.exe"]}`.
+
 ## De dónde salen los temas
 
 **Búscame temas** junta unos 110 titulares: del archivo de Hacker News desde 2010, con palabras y fechas al azar, y de
