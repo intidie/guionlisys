@@ -1,8 +1,10 @@
 """python -m unittest  (no usa internet ni claves reales)"""
 import base64
+import http.server
 import io
 import json
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -15,12 +17,20 @@ import cazador
 import guionista
 import guionlisys as g
 import instagram
+import respaldo
 import terminal
 
 REAL_PATHS = (g.ENV_FILE, g.DATA, g.ULTIMAS, g.HISTORIAL, g.CRITERIO, g.RESULTADOS)
 IDEA = {"titulo": "La pecera", "gancho": "Hackearon un casino por la pecera",
         "premisa": 'Entraron por el "termómetro"; nadie lo vio.', "tecnico": "t", "giro": "g", "polemica": "p",
         "pregunta": "¿sí o no?", "verificar": "v", "origen": "entrada"}
+
+
+def claude(text="", stop="end_turn", content=None, status=200, error=""):
+    r = mock.Mock(status_code=status, headers={})
+    r.json.return_value = {"error": {"message": error}} if error else {
+        "stop_reason": stop, "content": content or [{"type": "thinking", "thinking": ""}, {"type": "text", "text": text}]}
+    return r
 
 
 def reply(status=200, content=None, headers=None):
@@ -46,7 +56,7 @@ class Tests(unittest.TestCase):
         p = mock.patch.dict("os.environ")
         p.start()
         self.addCleanup(p.stop)
-        for key in (*g.KEYS, g.INSTAGRAM):
+        for key in (*g.KEYS, g.CLAUDE_KEY, g.INSTAGRAM):
             g.os.environ.pop(key, None)
 
     def with_keys(self):
@@ -492,6 +502,123 @@ class Tests(unittest.TestCase):
         copy.assert_called_once()
         self.assertEqual([r["titulo"] for r in g.load_results()], ["La pecera"])
         self.assertEqual(len(g.HISTORIAL.read_text(encoding="utf-8").splitlines()), 2)
+
+    # ------------------------------------------------------------ respaldos
+
+    def test_claude_enters_only_after_the_free_ones(self):
+        self.with_keys()
+        g.save_keys({g.CLAUDE_KEY: "c"})
+        steps = []
+        with mock.patch.object(requests, "post", side_effect=[reply(429)] * len(g.MODELOS) + [claude(GOOD)]) as post:
+            self.assertEqual(g.ask_ideas({**g.text_entry("hola"), "imagen": ""}, on_step=steps.append), [IDEA])
+        self.assertIn("Claude", steps[-1])
+        body, headers = post.call_args.kwargs["json"], post.call_args.kwargs["headers"]
+        self.assertEqual((headers["x-api-key"], "Authorization" in headers), ("c", False))
+        self.assertNotIn("temperature", body)
+        self.assertIn("ideas", body["system"])
+        self.assertEqual([m["role"] for m in body["messages"]], ["user"])
+        with mock.patch.object(requests, "post", return_value=reply(content=GOOD)) as post:
+            g.ask_ideas(g.text_entry("hola"))
+        self.assertIn("gemini", post.call_args.kwargs["json"]["model"])
+
+    def test_claude_key_only_from_settings_and_never_for_labels(self):
+        g.os.environ[g.CLAUDE_KEY] = "de otro programa"
+        self.assertFalse(g.has_ai())
+        g.save_keys({g.CLAUDE_KEY: "c"})
+        self.assertTrue(g.has_ai())
+        reels = [g.new_result("x", reel="1", tema="algo")]
+        with mock.patch.object(requests, "post") as post, self.assertRaises(g.GuionlisysError):
+            analisis.label(reels)
+        post.assert_not_called()
+
+    def test_claude_reads_images_and_explains_failures(self):
+        g.save_keys({g.CLAUDE_KEY: "c"})
+        image = [{"type": "text", "text": "t"}, {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64,QUJD"}}]
+        self.assertEqual(respaldo.to_claude(image)[1]["source"], {"type": "base64", "media_type": "image/jpeg", "data": "QUJD"})
+        for answer, expected in ((claude(status=400, error="Your credit balance is too low"), "no tiene saldo"),
+                                 (claude(stop="refusal"), "no quiso"), (claude("{", stop="max_tokens"), "cortada"),
+                                 (claude(status=401, error="x"), "no válida"), (claude("nada"), "no se entiende")):
+            with mock.patch.object(requests, "post", return_value=answer), self.assertRaisesRegex(g.GuionlisysError, expected):
+                g.ask_ideas(g.text_entry("hola"))
+
+    def test_claude_searches_when_groq_does_not_answer(self):
+        g.save_keys({"GROQ_API_KEY": "b", g.CLAUDE_KEY: "c"})
+        hit = {"type": "web_search_tool_result", "content": [{"url": "https://no-citada.com"}]}
+        said = {"type": "text", "text": "Pasó en 2017.", "citations": [{"url": "https://a.com"}]}
+        paused = claude(stop="pause_turn", content=[{"type": "text", "text": "Voy a buscar."}])
+        with mock.patch.object(requests, "post", side_effect=[reply(429), reply(429), paused, claude(content=[hit, said])]) as post:
+            self.assertEqual(guionista.research("x"), {"resumen": "Pasó en 2017.", "fuentes": ["https://a.com"], "texto": ""})
+        self.assertEqual(post.call_args.kwargs["json"]["messages"][-1]["role"], "assistant")
+        with mock.patch.object(requests, "post", return_value=reply(content="no encontré nada")) as post:
+            self.assertEqual(guionista.research("x")["fuentes"], [])
+        self.assertEqual(post.call_count, 2)  # Groq contestó: no se paga por repetirlo
+
+    def test_local_model(self):
+        asked = []
+
+        class Ollama(http.server.BaseHTTPRequestHandler):
+            def answer(self, data):
+                raw = json.dumps(data).encode()
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+            def do_GET(self):
+                self.answer({"models": [{"name": "nomic-embed-text"}, {"name": "grande:cloud", "remote_host": "https://ollama.com"},
+                                        {"name": "uno:4b"}, {"name": "dos:4b"}]})
+
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                asked.append((self.path, body))
+                self.answer({"capabilities": ["completion", "thinking"]} if self.path == "/api/show" else {"message": {"content": GOOD}})
+
+            def log_message(self, *_):
+                pass
+
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Ollama)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        with mock.patch.object(respaldo, "OLLAMA", f"http://127.0.0.1:{server.server_port}"), \
+                mock.patch.object(respaldo, "LM_STUDIO", "http://127.0.0.1:9"):
+            self.assertEqual([m for _s, m in respaldo.local_models()], ["uno:4b", "dos:4b"])
+            with self.assertRaisesRegex(g.GuionlisysError, "Falta una clave"):  # apagado mientras no se active
+                g.ask_ideas(g.text_entry("hola"))
+            g.save_option("local", True)
+            self.assertEqual(g.ask_ideas(g.text_entry("hola " * 6000)), [IDEA])
+            path, body = asked[-1]
+            self.assertEqual((path, body["model"], body["think"], body["stream"]), ("/api/chat", "uno:4b", False, False))
+            self.assertGreater(body["options"]["num_ctx"], 8192)
+            g.save_option("modelo_local", "dos:4b")
+            g.ask_ideas(g.text_entry("hola"))
+            self.assertEqual(asked[-1][1]["model"], "dos:4b")
+            with self.assertRaisesRegex(g.GuionlisysError, "no lee imágenes"):
+                g.ask_ideas({**g.text_entry("hola"), "tipo": "imagen", "imagen": "data:image/jpeg;base64,QUJD"})
+
+    def test_local_model_missing(self):
+        g.save_option("local", True)
+        with mock.patch.object(respaldo, "OLLAMA", "http://127.0.0.1:9"), mock.patch.object(respaldo, "LM_STUDIO", "http://127.0.0.1:9"), \
+                self.assertRaisesRegex(g.GuionlisysError, "no encontré Ollama"):
+            g.ask_ideas(g.text_entry("hola"))
+
+    def test_script_with_only_claude_is_corrected_and_checked(self):
+        g.save_keys({g.CLAUDE_KEY: "c"})
+        script = json.dumps({"ganchos": ["Hackearon un casino"], "titulo": "t", "guion": "Hackearon un casino. " + "algo " * 70, "tono": "Humor",
+                             "enfoque": "", "pie": "p"})
+        facts = json.dumps({"sin_respaldo": []})
+
+        def answer(_url, json, **_):
+            if json.get("tools"):
+                return claude("no hay nada")
+            return claude(facts if "sin_respaldo" in str(json["messages"]) else script)
+
+        with mock.patch.object(requests, "post", side_effect=answer):
+            done = guionista.write("un casino")
+        self.assertIn("Claude", done["modelo"])
+        self.assertFalse(any("Ninguna IA pudo" in a for a in done["avisos"]))
+        with mock.patch.object(requests, "post", side_effect=answer), mock.patch.object(guionista, "unsupported", return_value=None):
+            self.assertIn("Ninguna IA pudo", guionista.write("un casino")["avisos"][0])
 
 
 if __name__ == "__main__":

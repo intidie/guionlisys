@@ -210,7 +210,7 @@ def choose(items: List[Dict[str, str]], count: int, on_step: Callable[[str], Non
 
 def hunt(count: int, on_step: Callable[[str], None] = lambda _: None) -> List[Dict[str, str]]:
     """Busca temas y devuelve hasta ``count`` ideas, cada una con el artículo del que sale."""
-    if not g.load_keys():
+    if not g.has_ai():
         raise g.GuionlisysError(g.SIN_CLAVE)
     on_step("Buscando historias raras…")
     chosen = choose(headlines(), count + 4, on_step)  # de sobra: algunos artículos no se dejan leer
@@ -247,7 +247,7 @@ def hunt(count: int, on_step: Callable[[str], None] = lambda _: None) -> List[Di
                 used.add(number)
                 item, text = usable[number - 1]
                 doubt = unsupported(idea, str(extra.get("cita") or ""), f"{item['titulo']} {item['fecha']} {text}")
-                if not doubt and writer.startswith("Groq"):  # se ha visto que adorna los hechos
+                if not doubt and writer.startswith(("Groq", "Local")):  # se ha visto que adorna los hechos
                     doubt = "la escribió la IA de respaldo, que a veces inventa detalles"
                 ideas.append({**idea, "origen": "entrada", "fuente": item["titulo"], "enlace": item["enlace"],
                               "duda": doubt})

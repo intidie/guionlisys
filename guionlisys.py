@@ -17,7 +17,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List
 
-__version__ = "1.4.0"
+__version__ = "1.5.0"
 
 #: Lo que viene con el programa (dentro del .exe, PyInstaller lo deja en _MEIPASS).
 BASE = Path(getattr(sys, "_MEIPASS", None) or Path(__file__).resolve().parent)
@@ -34,6 +34,7 @@ RESULTADOS = DATA / "resultados.json"
 PUNTOS = {1: "muy mal", 2: "mal", 3: "normal", 4: "bien", 5: "muy bien"}
 
 KEYS = ("GEMINI_API_KEY", "GROQ_API_KEY")
+CLAUDE_KEY = "ANTHROPIC_API_KEY"  # aparte: es de pago, así que solo se usa la que se ponga en Ajustes (ver respaldo.py)
 INSTAGRAM = "INSTAGRAM_TOKEN"  # aparte: no es una IA y no viene en el .env de otros programas
 IMAGE_EXT = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp"}
 IMAGE_SIDE = 1536  # px del lado largo: se lee el texto de una captura y no pesa de más
@@ -91,7 +92,14 @@ def read_env(path: Path) -> Dict[str, str]:
 
 def load_keys(names: Iterable[str] = KEYS) -> Dict[str, str]:
     stored = read_env(ENV_FILE) if ENV_FILE.exists() else {}
-    return {k: v for k in names if (v := stored.get(k) or os.environ.get(k))}
+    return {k: v for k in names if (v := stored.get(k) or (k != CLAUDE_KEY and os.environ.get(k)))}
+
+
+def has_ai() -> bool:
+    """Si hay alguna IA a la que preguntar, aunque sea la de respaldo."""
+    import respaldo
+
+    return bool(load_keys()) or respaldo.ready()
 
 
 def instagram_token() -> str:
@@ -129,9 +137,15 @@ def check_key(key: str, value: str) -> str:
         return instagram.check(value)
     import requests
 
-    url = next(m[1] for m in MODELOS if m[2] == key).replace("/chat/completions", "/models")
+    import respaldo
+
+    if key == CLAUDE_KEY:
+        url, headers = f"{respaldo.CLAUDE_API}/models", respaldo.headers(value)
+    else:
+        url = next(m[1] for m in MODELOS if m[2] == key).replace("/chat/completions", "/models")
+        headers = {"Authorization": f"Bearer {value}"}
     try:
-        code = requests.get(url, headers={"Authorization": f"Bearer {value}"}, timeout=20).status_code
+        code = requests.get(url, headers=headers, timeout=20).status_code
     except (requests.RequestException, ValueError):  # ValueError: caracteres que no caben en una clave
         return "no se pudo comprobar"
     if code == 400:  # Gemini responde 400, no 401, a una clave mal escrita
@@ -416,16 +430,20 @@ def ask_ideas(entry: Dict[str, str], count: int = 5, avoid: List[str] | None = N
 
 def ask_ai(messages: List[Dict[str, Any]], parse: Callable[[str], Any], on_model: Callable[[str], None],
            image: bool = False, temperature: float = 0.9, fast: bool = False, timeout: int = TIMEOUT,
-           only: str = "") -> Any:
+           only: str = "", spare: str = "claude local") -> Any:
     """Prueba los modelos en orden hasta que ``parse`` acepte una respuesta. ``on_model`` recibe cuál se está probando.
 
     ``fast`` empieza por Groq: responde en un segundo y basta para tareas que no son escribir. ``only`` usa un solo modelo.
     Si todos fallan y alguno solo pide esperar unos segundos (el límite por minuto), espera y prueba otra vez.
+    Si ni así, entran los respaldos que el usuario haya activado y que ``spare`` permita ("" para ninguno).
     """
     import requests  # aquí y no arriba: así la ventana abre antes
 
+    import respaldo
+
     keys = load_keys()
-    if not keys:
+    spares = respaldo.spares(image, "" if only else spare, fast)
+    if not keys and (only or not spare or not respaldo.ready()):
         raise GuionlisysError(SIN_CLAVE)
     for last_round in (False, True):
         failures, waits = [], []
@@ -457,6 +475,18 @@ def ask_ai(messages: List[Dict[str, Any]], parse: Callable[[str], Any], on_model
             break
         on_model(f"{service}, que pide esperar {min(waits)} s")
         time.sleep(min(waits))
+    for name, ask in spares:
+        try:
+            on_model(name)
+            return parse(ask(messages, temperature))
+        except GuionlisysError as exc:
+            failures.append(f"{name}: {exc}")
+        except requests.Timeout:
+            failures.append(f"{name}: tardó demasiado")
+        except requests.RequestException:
+            failures.append(f"{name}: sin conexión")
+        except (ValueError, KeyError, IndexError, TypeError, AttributeError):
+            failures.append(f"{name}: respondió algo que no se entiende")
     raise GuionlisysError("Ninguna IA respondió bien:\n  " + "\n  ".join(failures))
 
 

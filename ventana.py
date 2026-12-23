@@ -20,6 +20,7 @@ import analisis
 import guionista
 import guionlisys as g
 import instagram
+import respaldo
 from estilo import C, PLAIN, PRIMARY, QUIET, UI, Window
 from ventana_analisis import Analysis
 from ventana_guiones import Scripts
@@ -29,8 +30,11 @@ APIS = (("GEMINI_API_KEY", "Gemini", "La principal: texto e imágenes. Gratis, c
          "https://aistudio.google.com/apikey"),
         ("GROQ_API_KEY", "Groq", "De respaldo, por si Gemini falla o se acaba. Gratis, con límite de uso.",
          "https://console.groq.com/keys"),
+        (g.CLAUDE_KEY, "Claude (opcional, de pago)", "Entra si Gemini y Groq se quedan sin cupo. Se paga por uso: calcula entre 10 y 50 "
+         "centavos de dólar por guion.", "https://platform.claude.com/settings/keys"),
         (g.INSTAGRAM, "Instagram (opcional)", "Para leer cómo le fue a cada reel. Es el token de tu app de Meta; solo se lee.",
          "https://developers.facebook.com/apps/"))
+AUTOMATICO = "Elegir solo"
 FILAS = 20  # reels que se ven de una vez en Resultados: con más, tarda en abrir
 
 
@@ -96,7 +100,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self.show(g.load_last())
         except (g.GuionlisysError, ValueError, KeyError):
             self._hint("Aquí salen las ideas.\n\nPulsa «Búscame temas», o dale algo que hayas visto.")
-        if not g.load_keys():
+        if not g.has_ai():
             self.say("Para empezar, pon una clave en Ajustes.", "warn")
         if instagram.due():  # así la IA aprende de lo último aunque no se abra Resultados
             self.after(1500, self.sync)
@@ -250,7 +254,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
     def _ask(self, entry: Dict[str, str], seen: List[str]) -> None:
         if self.go.cget("state") == "disabled":  # Ctrl+Enter mientras ya está pensando
             return
-        if not g.load_keys():
+        if not g.has_ai():
             self.say("Falta una clave: pégala en Ajustes.", "warn")
             self.open_settings()
             return
@@ -362,7 +366,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self._write(lambda step: guionista.write(entry["texto"], image=entry["imagen"], on_step=step), self.direct, "")
 
     def _write(self, work: Callable[[Callable[[str], None]], Dict[str, Any]], button: ctk.CTkButton, title: str) -> None:
-        if not g.load_keys():
+        if not g.has_ai():
             self.say("Falta una clave: pégala en Ajustes.", "warn")
             self.open_settings()
             return
@@ -669,7 +673,7 @@ class Results(Window):
 
 class Settings(Window):
     def __init__(self, app: App) -> None:
-        super().__init__(app, "Ajustes", "640x560")
+        super().__init__(app, "Ajustes", "660x700")
         self.resizable(False, False)
 
         ctk.CTkLabel(self, text="Claves", font=(UI, 15, "bold"), text_color=C["text"]).pack(
@@ -679,9 +683,10 @@ class Settings(Window):
         self.entries: Dict[str, ctk.CTkEntry] = {}
         self.results: Dict[str, ctk.CTkLabel] = {}
         stored = g.load_keys([key for key, *_ in APIS])
+        area = ctk.CTkScrollableFrame(self, fg_color="transparent")
         for key, name, use, url in APIS:
-            box = ctk.CTkFrame(self, fg_color=C["surface"])
-            box.pack(fill="x", padx=20, pady=(10, 0))
+            box = ctk.CTkFrame(area, fg_color=C["surface"])
+            box.pack(fill="x", padx=(8, 4), pady=(10, 0))
             box.grid_columnconfigure(0, weight=1)
             ctk.CTkLabel(box, text=name, font=(UI, 13, "bold"), text_color=C["text"]).grid(
                 row=0, column=0, sticky="w", padx=14, pady=(8, 0))
@@ -696,9 +701,10 @@ class Settings(Window):
             result = ctk.CTkLabel(box, text=use, text_color=C["faint"], font=(UI, 12), justify="left", wraplength=560)
             result.grid(row=2, column=0, columnspan=3, sticky="w", padx=14, pady=(0, 8))
             self.entries[key], self.results[key] = entry, result
+        self._build_local(area)
 
-        row = ctk.CTkFrame(self, fg_color="transparent")
-        row.pack(fill="x", padx=20, pady=(12, 0))
+        row = ctk.CTkFrame(area, fg_color="transparent")
+        row.pack(fill="x", padx=(8, 4), pady=(12, 0))
         self.visible = ctk.CTkCheckBox(row, text="Mostrar claves", command=self._toggle, text_color=C["text"],
                                        fg_color=C["text"], hover_color="#ffffff", checkmark_color=C["accent_text"])
         self.visible.pack(side="left")
@@ -712,6 +718,45 @@ class Settings(Window):
         ctk.CTkLabel(row, text=f"v{g.__version__}", text_color=C["faint"], font=(UI, 11)).pack(side="left", padx=6)
         ctk.CTkButton(row, text="Guardar", width=110, command=self.save, **PRIMARY).pack(side="right")
         ctk.CTkButton(row, text="Cancelar", width=90, command=self.destroy, **QUIET).pack(side="right", padx=8)
+        area.pack(fill="both", expand=True, padx=(12, 6), pady=(4, 0))  # al final: los botones de abajo se quedan con su sitio
+
+    def _build_local(self, area: ctk.CTkScrollableFrame) -> None:
+        box = ctk.CTkFrame(area, fg_color=C["surface"])
+        box.pack(fill="x", padx=(8, 4), pady=(10, 0))
+        box.grid_columnconfigure(0, weight=1)
+        self.local = ctk.CTkCheckBox(box, text="Modelo en este PC (opcional)", font=(UI, 13, "bold"), text_color=C["text"],
+                                     fg_color=C["text"], hover_color="#ffffff", checkmark_color=C["accent_text"])
+        self.local.grid(row=0, column=0, sticky="w", padx=14, pady=(10, 4))
+        if respaldo.use_local():
+            self.local.select()
+        self.model = ctk.CTkOptionMenu(box, values=[AUTOMATICO], width=190, fg_color=C["field"], button_color=C["field"],
+                                       button_hover_color=C["line"], text_color=C["text"])
+        self.model.set(g.load_option("modelo_local", "") or AUTOMATICO)
+        self.model.grid(row=0, column=1, padx=4, pady=(8, 4))
+        ctk.CTkButton(box, text="Buscar", width=70, command=self.find_local, **PLAIN).grid(row=0, column=2, padx=(4, 10), pady=(8, 4))
+        self.results["local"] = ctk.CTkLabel(
+            box, text="El último recurso: gratis y sin internet, pero escribe peor y puede tardar varios minutos. Funciona con Ollama o LM Studio.",
+            text_color=C["faint"], font=(UI, 12), justify="left", wraplength=560)
+        self.results["local"].grid(row=1, column=0, columnspan=3, sticky="w", padx=14, pady=(0, 8))
+
+    def find_local(self) -> None:
+        self.tell("local", "Buscando…", "muted")
+
+        def done(found: List[tuple] | None, error: Exception | None) -> None:
+            if not self.winfo_exists():
+                return
+            if not found:
+                self.tell("local", str(error) if error else "No hay ninguno. Instala Ollama (ollama.com), y en una terminal: "
+                          f"ollama pull {respaldo.RECOMENDADO}", "warn")
+                return
+            names = [model for _server, model in found]
+            self.model.configure(values=[AUTOMATICO, *names])
+            if self.model.get() not in names:
+                self.model.set(AUTOMATICO)
+            self.local.select()
+            self.tell("local", f"Encontrado: {', '.join(names[:4])}. Falta pulsar Guardar.", "ok")
+
+        self.app.background.start(respaldo.local_models, done)
 
     def _toggle(self) -> None:
         for entry in self.entries.values():
@@ -754,10 +799,12 @@ class Settings(Window):
         before = g.instagram_token()
         try:
             g.save_keys({key: entry.get() for key, entry in self.entries.items()})
+            g.save_option("local", bool(self.local.get()))
+            g.save_option("modelo_local", "" if self.model.get() == AUTOMATICO else self.model.get())
         except OSError as exc:
             self.tell(APIS[0][0], f"No se pudo guardar: {exc}", "err")
             return
-        self.app.say("Claves guardadas." if g.load_keys() else "No hay ninguna clave.", "ok" if g.load_keys() else "warn")
+        self.app.say("Ajustes guardados." if g.has_ai() else "No hay ninguna IA configurada.", "ok" if g.has_ai() else "warn")
         if self.app.results and self.app.results.winfo_exists():
             self.app.results.update_button()
         if g.instagram_token() not in ("", before):

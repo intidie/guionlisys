@@ -59,7 +59,7 @@ def label(results: List[Dict[str, Any]]) -> Dict[str, Dict[str, str]]:
                 raise ValueError("faltan etiquetas")
             return good
 
-        for n, tags in g.ask_ai([{"role": "user", "content": ask}], parse, lambda _m: None, temperature=0.1, fast=True).items():
+        for n, tags in g.ask_ai([{"role": "user", "content": ask}], parse, lambda _m: None, temperature=0.1, fast=True, spare="").items():
             if 1 <= n <= len(batch):
                 if tags["grupo"] not in groups:
                     if len(groups) >= TEMAS_MAX:

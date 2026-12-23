@@ -22,7 +22,7 @@ les fue a los que ya publicaste. También trabaja con un texto o una imagen que 
 
 Crear uno tarda de medio minuto a dos, según lo cargadas que estén las IA gratuitas. El programa:
 
-1. **Investiga**: lee el artículo de la idea y busca en la web (con la clave de Groq).
+1. **Investiga**: lee el artículo de la idea y busca en la web (con la clave de Groq; si falla, con la de Claude).
 2. **Escribe** tres versiones a la vez y se queda con la mejor, según [`guion.md`](guion.md): gancho de 10 palabras, voz de parcero con malicia y groserías, pistas visuales entre
    `[ ]`, pregunta que divide y pie con palabras de búsqueda. Le pasa también tus mejores y peores reels.
 3. **Revisa** con reglas fijas (duración, gancho, cifras que no están en las fuentes, frases de robot, hashtags, cebo que
@@ -37,6 +37,16 @@ Al terminar se abre deiLafe (el programa que hace los videos) con el guion puest
 puede apagar en **Guiones**. Con **Ajustes → Editar mi voz** cambias cómo escribe.
 
 **Copiar prompt** es la alternativa: deja la idea lista para la skill `reel-guionista` de Claude, que está en [`skill/`](skill/).
+
+## Si Gemini y Groq se quedan sin cupo
+
+En **Ajustes** puedes activar dos respaldos. Solo entran cuando las gratuitas no contestan, en este orden:
+
+- **Claude**, con una [clave de la API](https://platform.claude.com/settings/keys). Es de pago por uso y aparte de la suscripción
+  a Claude: calcula entre 10 y 50 centavos de dólar por guion (es una estimación). También investiga en la web.
+- **Un modelo en tu PC**, con [Ollama](https://ollama.com) o LM Studio. Gratis y sin internet, pero escribe peor, no busca en la
+  web y sin una buena gráfica tarda varios minutos. Para empezar: instala Ollama, escribe `ollama pull gemma3:4b` en una
+  terminal (unos 3 GB) y pulsa **Buscar** en Ajustes.
 
 ## De dónde salen los temas
 
@@ -100,7 +110,8 @@ Se guardan solo en tu PC, en `%USERPROFILE%\.guionlisys`, fuera de la carpeta de
 - `data/`: las ideas que te han salido, tus guiones y puntajes, las cifras de tus reels y las capturas que pegaste.
 - `criterio.md` y `guion.md`: tu criterio y tu voz, si los editas.
 
-Los textos, las imágenes, los artículos encontrados y los reels calificados (el pie y sus cifras) se envían a Gemini o a Groq, que es quien responde. Las imágenes van reducidas y sin
+Los textos, las imágenes, los artículos encontrados y los reels calificados (el pie y sus cifras) se envían a Gemini o a Groq, que es quien responde (o a Claude, si pusiste su clave). El modelo local no
+envía nada, pero antes se prueba con las demás que tengas puestas. Las imágenes van reducidas y sin
 metadatos.
 
 ## Cambiar el criterio
