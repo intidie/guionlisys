@@ -10,8 +10,6 @@ import guionlisys as g
 import instagram
 from estilo import C, UI, Window
 
-BARRA = 260  # ancho de una barra completa
-
 
 class Analysis(Window):
     def __init__(self, app: Any) -> None:
@@ -41,30 +39,6 @@ class Analysis(Window):
         self.text(self.body, f"Sale de {data['reels']} reels con más de {instagram.DIAS} días. Dice qué cosas van juntas, no cuál causa "
                              "la otra. «Todavía no es claro» significa que con estos reels podría ser casualidad. El tema y el enfoque "
                              "los pone la IA leyendo el pie.", "faint", 12, pady=(4, 10))
-
-    def _card(self, title: str, note: str = "") -> ctk.CTkFrame:
-        box = ctk.CTkFrame(self.body, fg_color=C["surface"])
-        box.pack(fill="x", pady=(0, 10), padx=(0, 6))
-        self.text(box, title, size=14, bold=True, pady=(12, 2 if note else 8))
-        if note:
-            self.text(box, note, "muted", 12, pady=(0, 8))
-        return box
-
-    def _bar(self, table: ctk.CTkFrame, row: int, column: int, share: float, color: str = "muted", width: int = BARRA) -> None:
-        track = ctk.CTkFrame(table, fg_color=C["raised"], width=width, height=10, corner_radius=4)
-        track.grid(row=row, column=column, padx=10, pady=5)
-        track.grid_propagate(False)
-        fill = ctk.CTkFrame(track, fg_color=C[color], width=max(6, int(width * min(1.0, share))), height=10, corner_radius=4)
-        fill.place(x=0, y=0)
-
-    def _cell(self, table: ctk.CTkFrame, row: int, column: int, text: str, color: str = "text", width: int = 0, side: str = "w") -> None:
-        ctk.CTkLabel(table, text=text, text_color=C[color], font=(UI, 13), anchor=side, width=width, height=20).grid(
-            row=row, column=column, sticky="w")
-
-    def _table(self, box: ctk.CTkFrame) -> ctk.CTkFrame:
-        table = ctk.CTkFrame(box, fg_color="transparent")
-        table.pack(anchor="w", padx=16, pady=(0, 12))
-        return table
 
     def _hook(self, data: Dict[str, Any]) -> None:
         goal, months = data["gancho"], [m for m in data["meses"] if m["salto"] is not None]

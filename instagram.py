@@ -180,7 +180,7 @@ def own_entry(reel: Dict[str, Any]) -> Dict[str, Any]:
 def unlink(results: List[Dict[str, Any]], item: Dict[str, Any]) -> None:
     """Separa una idea de un reel que no era el suyo. El reel queda en la lista por su cuenta."""
     results.insert(results.index(item) + 1, own_entry(item))
-    item.update(g.new_result(item["titulo"], item["gancho"], nota=item["nota"]))
+    item.update(g.new_result(item["titulo"], item["gancho"], nota=item["nota"], estrategia=item["estrategia"]))
 
 
 def join(results: List[Dict[str, Any]], item: Dict[str, Any], reel: Dict[str, Any]) -> None:
@@ -275,6 +275,49 @@ def lesson_weight(item: Dict[str, Any], usual: Dict[str, float]) -> float:
     """Lo que pesa para la IA. Si el usuario puso el puntaje, manda el suyo."""
     typical = {1: 0.4, 2: 0.65, 3: 1.0, 4: 1.4, 5: 2.0}[item["puntos"]]
     return typical if item["manual"] else strength(item, usual) or typical
+
+
+PARTES = {"gancho": "el gancho", "historia": "la historia", "tema": "el tema"}
+
+
+def parts(item: Dict[str, Any], usual: Dict[str, float]) -> Dict[str, float]:
+    """Cada parte del reel en veces lo normal: el gancho (quién pasa de los 3 s), la historia (cuánto ven los que se quedaron)
+    y el tema (cuántos lo comparten o guardan)."""
+    own = measures(item["datos"])
+    ratio = {k: own[k] / usual[k] for k in ("retenidos", "segundos", "pasados") if own.get(k) is not None and usual.get(k)}
+    found = {"gancho": ratio["retenidos"]} if "retenidos" in ratio else {}
+    if ratio.get("retenidos") and "segundos" in ratio:
+        found["historia"] = ratio["segundos"] / ratio["retenidos"]  # sin esto, un mal gancho parecería también mala historia
+    if "pasados" in ratio:
+        found["tema"] = ratio["pasados"]
+    return found
+
+
+def diagnose(results: List[Dict[str, Any]]) -> Dict[str, Dict[str, List[str]]]:
+    """Qué falló y qué funcionó en cada reel: {reel: {"fallo": [partes], "bien": [partes]}}, lo más marcado primero.
+
+    Cada parte se mide contra lo que suele variar en los reels del usuario: 15% menos de gancho es mucho; de compartidos, nada.
+    """
+    usual = normal(results)
+    if not usual:
+        return {}
+    logs = {r["reel"]: {k: log2(max(v, 0.05)) for k, v in parts(r, usual).items()} for r in results
+            if r["reel"] and not r["oculto"] and not recent(r)}
+    middle = {k: median(v[k] for v in logs.values() if k in v) for k in PARTES if any(k in v for v in logs.values())}
+    spread = {k: median(abs(v[k] - middle[k]) for v in logs.values() if k in v) or 1 for k in middle}
+    found = {}
+    for reel, own in logs.items():
+        far = sorted(((own[k] - middle[k]) / spread[k], k) for k in own)
+        found[reel] = {"fallo": [k for z, k in far if z <= -1.2], "bien": [k for z, k in reversed(far) if z >= 1.2]}
+    return found
+
+
+def verdict(found: Dict[str, List[str]] | None) -> str:
+    """«Falló el gancho. Funcionó el tema.», o "" si todo fue lo normal."""
+    if not found:
+        return ""
+    said = [f"{verb} {' y '.join(PARTES[k] for k in found[key])}" for key, verb in (("fallo", "Falló"), ("bien", "Funcionó")) if found[key]]
+    return ". ".join(said) + "." if said else ""
 
 
 def times(item: Dict[str, Any], usual: Dict[str, float]) -> str:

@@ -14,7 +14,9 @@ import requests
 from PIL import Image
 
 import analisis
+import aprendizaje
 import cazador
+import estrategias
 import guionista
 import guionlisys as g
 import instagram
@@ -279,6 +281,135 @@ class Tests(unittest.TestCase):
                                  ({"pie": "Nada"}, "0 hashtags"), ({"pie": self.HOOK + "\n#a #b #c"}, "repite el gancho")):
             self.assertIn(expected, problems(**change))
         self.assertEqual(problems("vendieron 11,500 teles", guion=text + " Eran 11.500 teles."), "")
+
+    # ------------------------------------------------------------ aprendizaje
+
+    def used(self, name, before, after):
+        folder = aprendizaje.used_folder()
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / f"{name}.usado.json").write_text(json.dumps({"antes": before, "despues": after}), encoding="utf-8")
+
+    def test_learns_from_what_the_user_changes_in_deilafe(self):
+        self.with_keys()
+        before = "Los pillaron [foto de una tele]. Fue en 2017. ¿Sí o no? Chao."
+        self.used("Igual", before, before.replace("Fue en", "Fue, en"))  # solo una coma
+        self.used("Otro", before, "Esto es un guion que no tiene absolutamente nada que ver con ese.")
+        with mock.patch.object(requests, "post") as post:
+            self.assertEqual(aprendizaje.learn_from_corrections(), 0)
+            post.assert_not_called()
+
+        def says(**rule):
+            return reply(content=json.dumps({"reglas": [{"regla": "No cierres con «chao»", "igual_a": 0, "contradice": 0, **rule}]}))
+
+        self.used("Tele", before, before.replace(" Chao.", " Piénselo."))
+        with mock.patch.object(requests, "post", return_value=reply(503)):
+            self.assertEqual(aprendizaje.learn_from_corrections(), 0)  # sin IA: queda pendiente
+        with mock.patch.object(requests, "post", return_value=says()) as post:
+            self.assertEqual(aprendizaje.learn_from_corrections(), 1)
+            self.assertEqual(aprendizaje.learn_from_corrections(), 0)  # no lee dos veces lo mismo
+            post.assert_called_once()
+        self.assertIn("ANTES: Chao.\nDESPUÉS: Piénselo.", post.call_args.kwargs["json"]["messages"][0]["content"])
+        self.used("Radio", before, before.replace(" Chao.", " Ojo."))
+        with mock.patch.object(requests, "post", return_value=says(regla="Nada de chao", igual_a=1)):
+            aprendizaje.learn_from_corrections()
+        self.assertEqual([(r["regla"], r["veces"], r["fija"]) for r in aprendizaje.rules()], [("No cierres con «chao»", 2, False)])
+        self.used("Casete", before, before.replace(" Chao.", " Chao pues."))
+        with mock.patch.object(requests, "post", return_value=says(regla="Cierra con «chao pues»", contradice=1)):
+            aprendizaje.learn_from_corrections()
+        self.assertEqual([r["regla"] for r in aprendizaje.rules()], ["Cierra con «chao pues»"])
+
+    def test_what_the_user_says_rules(self):
+        self.with_keys()
+        aprendizaje._merge([{"regla": "deducida", "igual_a": "", "contradice": ""}], "x")
+        aprendizaje.add_rule("  sin   groserías ", "La tele")
+        aprendizaje._merge([{"regla": "más groserías", "igual_a": "", "contradice": "sin groserías"}], "x")
+        self.assertEqual([r["regla"] for r in aprendizaje.rules()], ["sin groserías", "deducida"])
+        clean = guionista.parse_script(json.dumps(self.script(guion=self.script()["guion"].replace("mierda", "nada"))))
+        self.assertEqual(guionista.review(clean, ""), [])  # ya no se le exigen
+        aprendizaje.remove_rule("deducida")
+        sent = []
+        with mock.patch.object(requests, "post", side_effect=lambda url, json=None, **_: sent.append(str(json)) or (
+                reply(content='{"sin_respaldo": []}') if "sin_respaldo" in str(json) else self.writer(pie="Nada"))):
+            done = guionista.write("Las teles")
+        self.assertTrue(any("ya te corrigió el usuario" in s and "- sin groserías" in s for s in sent))
+        self.assertIn("El pie tiene 0 hashtags: deja de 3 a 5", done["fallos"])
+        with self.assertRaises(g.GuionlisysError):
+            aprendizaje.add_rule(" ")
+
+    def test_repeated_faults_are_told_in_advance(self):
+        scripts = [{"fallos": [f"El gancho tiene {n} palabras: máximo 10", "x: «algo»"][:1 + n % 2]} for n in (12, 13, 14, 15)] + [{}]
+        self.assertEqual(aprendizaje.repeated(scripts), ["El gancho tiene palabras: máximo 10"])
+        self.assertIn("Fallos que repites", aprendizaje.prompt(scripts))
+        self.assertEqual(aprendizaje.prompt([]), "")
+
+    def test_each_reel_says_which_part_failed(self):
+        def reel(n, skip, seconds, shares):
+            return self.reel(n, 1000, salto=skip, segundos=seconds, compartidos=shares, guardados=0)
+
+        reels = [reel(n, 50 + n % 5, 10 + n % 3, 30 + n % 4) for n in range(20)]
+        reels += [reel(90, 85, 3.2, 31), reel(91, 52, 3, 31), reel(92, 52, 11, 300)]
+        found = instagram.diagnose(instagram.merge([], reels))
+        self.assertEqual([instagram.verdict(found[r["reel"]]) for r in reels[-3:]], ["Falló el gancho.", "Falló la historia.", "Funcionó el tema."])
+        self.assertEqual((instagram.diagnose([]), instagram.verdict(None)), ({}, ""))
+
+    def test_only_one_strategy_at_a_time_and_scripts_alternate(self):
+        self.assertTrue(all(len(p[2]) <= 300 for p in estrategias.PROPUESTAS))  # enteras en la libreta
+        self.assertEqual(estrategias.assign([]), ("", ""))
+        first, second = (p[0] for p in estrategias.PROPUESTAS[:2])
+        estrategias.test(first)
+        estrategias.test(second)
+        self.assertEqual([r["nombre"] for r in estrategias.load() if r["estado"] == "prueba"], [second])
+        marks = []
+        for n in range(4):
+            marks.append(estrategias.assign(g.load_results())[0])
+            g.add_result(f"T{n}", f"G{n}", "Nadie leyó el contrato de su televisor Vizio" if n == 1 else "", marks[-1])
+        self.assertEqual(marks, [f"con: {second}", f"sin: {second}"] * 2)
+        kept = instagram.merge(g.load_results(), [self.reel(7, 100, "2999-01-01", "Nadie leyó el contrato de su televisor Vizio")])
+        self.assertEqual([r["estrategia"] for r in kept if r["reel"]], [f"sin: {second}"])  # la marca sigue al publicarlo
+        for wrong in ("  ", second):
+            with self.assertRaises(g.GuionlisysError):
+                estrategias.add(wrong)
+        estrategias.add("Empezar siempre con una pregunta")
+        estrategias.adopt("Empezar siempre con una pregunta")
+        self.assertEqual([r["regla"] for r in aprendizaje.rules()], ["Empezar siempre con una pregunta"])
+        self.assertEqual(estrategias.load()[-1]["estado"], "siempre")
+        estrategias.remove("Empezar siempre con una pregunta")
+        self.assertEqual(aprendizaje.rules(), [])
+        estrategias.adopt(first)
+        aprendizaje.remove_rule(aprendizaje.rules()[0]["regla"])
+        self.assertNotIn("siempre", [r["estado"] for r in estrategias.load()])
+
+    def test_strategy_verdict_waits_for_enough_reels(self):
+        def side(mark, views, start):
+            return [g.new_result(f"{mark}{n}", estrategia=f"{mark}: X", **self.reel(start + n, v)) for n, v in enumerate(views)]
+
+        usual = [g.new_result(f"u{n}", **self.reel(100 + n, 1000 + n)) for n in range(20)]
+        few = estrategias.outcome(usual + side("con", [4000] * 4, 0) + side("sin", [1000] * 6, 50), "X")
+        self.assertEqual((few["faltan"], few["veces"], few["con"]["reels"], few["sin"]["reels"]), (1, None, 4, 6))
+        good = estrategias.outcome(usual + side("con", [4000, 3900, 4100, 4200, 3800], 0) + side("sin", [1000, 990, 1100, 950, 1000], 50), "X")
+        self.assertTrue(good["claro"] and good["veces"] > 1.5)
+        same = estrategias.outcome(usual + side("con", [500, 3000, 900, 1500, 700], 0) + side("sin", [800, 2500, 600, 1700, 900], 50), "X")
+        self.assertFalse(same["claro"])
+
+    def test_progress_compares_the_last_reels(self):
+        days = [f"2026-01-{n + 1:02}" for n in range(20)]
+        reels = [g.new_result(f"r{n}", **self.reel(n, 1000 if n < 10 else 2000, fecha=day)) for n, day in enumerate(days)]
+        found = estrategias.progress(reels)
+        self.assertEqual((found["ahora"]["vistas"], found["antes"]["vistas"], found["falla"]), (2000, 1000, ""))
+        self.assertIsNone(estrategias.progress(reels[:19]))
+
+    def test_strategy_reaches_the_script(self):
+        self.with_keys()
+        estrategias.test("Guion corto")
+        sent = []
+        with mock.patch.object(requests, "post", side_effect=lambda url, json=None, **_: sent.append(str(json)) or (
+                reply(content='{"sin_respaldo": []}') if "sin_respaldo" in str(json) else self.writer())):
+            done = guionista.write("Las teles")
+            self.assertTrue(any("Entre 120 y 135 palabras habladas" in s for s in sent))
+            g.add_result(done["titulo"], done["gancho"], done["pie"], done["estrategia"])
+            sent.clear()
+            self.assertEqual((done["estrategia"], guionista.write("Otra")["estrategia"]), ("con: Guion corto", "sin: Guion corto"))
+            self.assertFalse(any("Se está probando" in s for s in sent))
 
     def test_brand_is_never_part_of_the_joke(self):
         text = "Pagaron 11.500 dólares. ¿Sí o no? Y si lo van a extorsionar en internet, que sea con Inti Net [logo de Inti Net]. Link en bio. Mándeselo a... [sin imagen]"

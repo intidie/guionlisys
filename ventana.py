@@ -23,7 +23,8 @@ import instagram
 import respaldo
 from estilo import C, PLAIN, PRIMARY, QUIET, UI, Window
 from ventana_analisis import Analysis
-from ventana_guiones import Scripts
+from ventana_guiones import Lessons, Scripts
+from ventana_panel import Panel
 
 #: (variable, nombre, para qué, dónde se consigue)
 APIS = (("GEMINI_API_KEY", "Gemini", "La principal: texto e imágenes. Gratis, con límite de uso.",
@@ -36,7 +37,15 @@ APIS = (("GEMINI_API_KEY", "Gemini", "La principal: texto e imágenes. Gratis, c
          "https://developers.facebook.com/apps/"))
 AUTOMATICO = "Elegir solo"
 AUTO = "Auto"  # el tono lo elige la IA
+IDEAS, AVANCE = "Ideas", "Avance y estrategias"
 FILAS = 20  # reels que se ven de una vez en Resultados: con más, tarda en abrir
+
+
+def mark(buttons: ctk.CTkSegmentedButton, choice: str) -> None:
+    """Marca la opción elegida, que va en claro: su letra tiene que ser oscura."""
+    buttons.set(choice)
+    for name, button in buttons._buttons_dict.items():
+        button.configure(text_color=C["accent_text"] if name == choice else C["text"])
 
 
 class Background:
@@ -84,6 +93,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.results: Results | None = None
         self.scripts: Scripts | None = None
         self.analysis: Analysis | None = None
+        self.lessons: Lessons | None = None
         self.syncing = self.labeling = False
 
         self.grid_columnconfigure(0, weight=2, uniform="col")
@@ -91,8 +101,18 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.grid_rowconfigure(1, weight=1)
         self._build_header()
         self._build_input()
-        self.list = ctk.CTkScrollableFrame(self, fg_color=C["bg"], scrollbar_button_color=C["line"])
-        self.list.grid(row=1, column=1, sticky="nsew", padx=(0, 8), pady=(0, 14))
+        right = ctk.CTkFrame(self, fg_color="transparent")
+        right.grid(row=1, column=1, sticky="nsew", padx=(0, 8), pady=(0, 14))
+        right.grid_columnconfigure(0, weight=1)
+        right.grid_rowconfigure(1, weight=1)
+        self.tabs = ctk.CTkSegmentedButton(right, values=[IDEAS, AVANCE], height=32, fg_color=C["raised"], unselected_color=C["raised"],
+                                           unselected_hover_color=C["hover"], selected_color=C["text"], selected_hover_color="#ffffff",
+                                           command=self.show_tab)
+        self.tabs.grid(row=0, column=0, sticky="w", padx=(4, 0), pady=(0, 8))
+        self.list = ctk.CTkScrollableFrame(right, fg_color=C["bg"], scrollbar_button_color=C["line"])
+        self.list.grid(row=1, column=0, sticky="nsew")
+        self.panel = Panel(right, self)
+        self.panel.grid(row=1, column=0, sticky="nsew")
         self.list.bind("<Configure>", self._wrap, add="+")
 
         self.drop_target_register(DND_FILES)
@@ -101,6 +121,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self.show(g.load_last())
         except (g.GuionlisysError, ValueError, KeyError):
             self._hint("Aquí salen las ideas.\n\nPulsa «Búscame temas», o dale algo que hayas visto.")
+        self.show_tab(IDEAS if g.load_option("pestana", AVANCE) == IDEAS else AVANCE)
         if not g.has_ai():
             self.say("Para empezar, pon una clave en Ajustes.", "warn")
         if instagram.due():  # así la IA aprende de lo último aunque no se abra Resultados
@@ -173,10 +194,35 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         side.bind("<Configure>", lambda e: self.status.configure(
             wraplength=max(200, int(e.width / self._get_window_scaling()) - 36)))
 
+    def show_tab(self, choice: str) -> None:
+        mark(self.tabs, choice)
+        if choice == AVANCE:
+            self.list.grid_remove()
+            self.panel.grid()
+            self.panel.refresh()
+        else:
+            self.panel.grid_remove()
+            self.list.grid()
+        if choice != g.load_option("pestana", AVANCE):
+            g.save_option("pestana", choice)
+
+    def refresh_panel(self) -> None:
+        if self.tabs.get() == AVANCE:
+            self.panel.refresh()
+
+    def open_lessons(self) -> None:
+        if self.lessons and self.lessons.winfo_exists():
+            self.lessons.focus()
+        else:
+            self.lessons = Lessons(self)
+
+    def lessons_changed(self) -> None:
+        if self.lessons and self.lessons.winfo_exists():
+            self.lessons.refresh()
+        self.refresh_panel()
+
     def _set_tone(self, choice: str) -> None:
-        self.tone.set(choice)
-        for name, button in self.tone._buttons_dict.items():  # el elegido va en claro: su letra tiene que ser oscura
-            button.configure(text_color=C["accent_text"] if name == choice else C["text"])
+        mark(self.tone, choice)
         if choice != (g.load_option("tono", "") or AUTO):
             g.save_option("tono", "" if choice == AUTO else choice)
 
@@ -299,6 +345,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.seen = self.seen + [idea["titulo"] for idea in batch["ideas"]]
         self.say(f"{len(batch['ideas'])} ideas. Copia el prompt de la que te guste.", "ok")
         self.show(batch)
+        self.show_tab(IDEAS)
 
     def _clear_list(self) -> None:
         for child in self.list.winfo_children():
@@ -401,7 +448,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                 self.say(str(error) if isinstance(error, (g.GuionlisysError, OSError)) else f"No pude escribir el guion: {type(error).__name__}", "err")
                 return
             # El gancho y el pie de verdad: con ellos se reconoce el reel cuando se publique.
-            self._try(lambda: g.add_result(title or script["titulo"], script["gancho"], script["pie"]))
+            self._try(lambda: g.add_result(title or script["titulo"], script["gancho"], script["pie"], script.get("estrategia", "")))
+            self.refresh_panel()
             if self.results and self.results.winfo_exists():
                 self.results.refresh()
             self.say(f"Guion listo: {script['titulo']}. Léelo antes de grabarlo.", "ok")
@@ -486,6 +534,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                 self.results.refresh()
             if self.analysis and self.analysis.winfo_exists():
                 self.analysis.refresh()
+            self.refresh_panel()
             self._synced(f"Instagram: {len(reels)} reels leídos." if reels else "Tu cuenta no tiene reels todavía.", "ok")
             self.label_reels()
 
@@ -558,7 +607,7 @@ class Results(Window):
         if items is None:
             return
         self.items = items
-        self.usual = instagram.normal(items)
+        self.usual, self.causes = instagram.normal(items), instagram.diagnose(items)
         self._count()
         # primero las ideas sin calificar ni reel, que esperan algo del usuario; luego, lo más nuevo
         seen = sorted((r for r in items if not r["oculto"]), key=lambda r: r["fecha"], reverse=True)
@@ -588,6 +637,8 @@ class Results(Window):
         detail = f"{item['titulo']} · {item['fecha']}" if item["gancho"] else item["fecha"]
         if data := instagram.summary(item["datos"]):
             detail += f"\n{data}"
+        if cause := instagram.verdict(self.causes.get(item["reel"])):
+            detail += f"\n{cause}"
         ctk.CTkLabel(box, text=detail, font=(UI, 12), text_color=C["faint"], anchor="w", justify="left", height=18,
                      wraplength=460).grid(row=1, column=0, sticky="ew", padx=14)
         points = ctk.CTkSegmentedButton(box, values=[str(n) for n in g.PUNTOS], fg_color=C["field"], width=180,

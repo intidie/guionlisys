@@ -17,7 +17,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List
 
-__version__ = "1.6.0"
+__version__ = "1.7.0"
 
 #: Lo que viene con el programa (dentro del .exe, PyInstaller lo deja en _MEIPASS).
 BASE = Path(getattr(sys, "_MEIPASS", None) or Path(__file__).resolve().parent)
@@ -260,12 +260,12 @@ def own_criterion() -> Path:
 def new_result(title: str, hook: str = "", **more: Any) -> Dict[str, Any]:
     """Un tema en Resultados. ``puntos`` es None sin calificar y ``manual`` dice si lo puso el usuario.
 
-    ``grupo`` y ``enfoque`` los pone la IA para el análisis. ``reel`` (y ``pie``, ``tema``, ``enlace``, ``datos``) se llenan al leerlo de Instagram. ``oculto``: un reel que el usuario
+    ``grupo`` y ``enfoque`` los pone la IA para el análisis. ``estrategia``: la que se probaba al escribirlo («con: X» o «sin: X»). ``reel`` (y ``pie``, ``tema``, ``enlace``, ``datos``) se llenan al leerlo de Instagram. ``oculto``: un reel que el usuario
     quitó; se conserva para que no vuelva a aparecer en la próxima lectura.
     """
     return {"titulo": title, "gancho": hook, "nota": "", "puntos": None, "manual": False,
             "fecha": f"{datetime.now():%Y-%m-%d}", "reel": "", "pie": "", "tema": "", "enlace": "", "datos": {},
-            "grupo": "", "enfoque": "", "oculto": False, **more}
+            "grupo": "", "enfoque": "", "estrategia": "", "oculto": False, **more}
 
 
 def load_results() -> List[Dict[str, Any]]:
@@ -274,7 +274,7 @@ def load_results() -> List[Dict[str, Any]]:
         return []
     try:
         results = json.loads(RESULTADOS.read_text(encoding="utf-8"))
-        texts = ("nota", "fecha", "reel", "pie", "tema", "enlace", "grupo", "enfoque")
+        texts = ("nota", "fecha", "reel", "pie", "tema", "enlace", "grupo", "enfoque", "estrategia")
         return [new_result(str(r["titulo"]), str(r.get("gancho") or ""), **{k: str(r.get(k) or "") for k in texts},
                            puntos=r["puntos"] if r.get("puntos") in PUNTOS else None,
                            manual=bool(r.get("manual", r.get("puntos") in PUNTOS)),  # antes de la 1.3 todos eran a mano
@@ -313,7 +313,7 @@ def save_results(results: List[Dict[str, Any]]) -> None:
     write_json(RESULTADOS, results)
 
 
-def add_result(title: str, hook: str = "", caption: str = "") -> bool:
+def add_result(title: str, hook: str = "", caption: str = "", strategy: str = "") -> bool:
     """Apunta un tema para calificarlo después. False si ya estaba. Con ``caption`` se reconoce luego su reel."""
     title = " ".join(title.split())
     if not title:
@@ -321,7 +321,7 @@ def add_result(title: str, hook: str = "", caption: str = "") -> bool:
     results = load_results()
     if any((r["titulo"].lower(), r["gancho"]) == (title.lower(), hook) for r in results):
         return False
-    save_results([new_result(title, hook, tema=" ".join(caption.split())[:180])] + results)
+    save_results([new_result(title, hook, tema=" ".join(caption.split())[:180], estrategia=strategy)] + results)
     return True
 
 
@@ -333,7 +333,7 @@ def lessons(results: List[Dict[str, Any]], short: bool = False) -> str:
     import analisis
     import instagram
 
-    usual = instagram.normal(results)
+    usual, causes = instagram.normal(results), instagram.diagnose(results)
     rated = [r for r in results if r["puntos"] and not r["oculto"] and (r["manual"] or not instagram.recent(r))]
 
     def section(title: str, points: int, limit: int) -> str:
@@ -347,6 +347,8 @@ def lessons(results: List[Dict[str, Any]], short: bool = False) -> str:
                 parts.append(f"gancho: {r['gancho']}")
             if times := instagram.times(r, usual):
                 parts.append(f"{times} sus vistas normales, {instagram.summary(r['datos']).partition(' · ')[2]}".rstrip(", "))
+            if cause := instagram.verdict(causes.get(r["reel"])):
+                parts.append(cause.rstrip("."))
             if r["nota"]:
                 parts.append(f"por qué: {r['nota']}")
             lines.append("- " + " | ".join(parts))
@@ -361,7 +363,8 @@ def lessons(results: List[Dict[str, Any]], short: bool = False) -> str:
     text = f"## Cómo le fue de verdad a lo que publicó el usuario ({len(rated)} calificados)\n{body}"
     text += ("\nVan del más fuerte al más débil de su lado. Un extraordinario pesa como tres que solo funcionaron. Fíjate en qué "
              "comparten (tipo de tema, de premisa, de gancho) y en qué se diferencian de los que fracasaron. Pon primero las "
-             "ideas que se parecen a los extraordinarios y descarta las que se parecen a los que fracasaron. No copies esos "
+             "ideas que se parecen a los extraordinarios y descarta las que se parecen a los que fracasaron. Corrige la parte "
+             "que falló, no las demás: si falló el gancho, la historia podía ser buena. No copies esos "
              "ganchos ni repitas esos temas, salvo que el material trate de uno de ellos.")
     if usual:
         names = {"retenidos": "{}% se va en los 3 primeros segundos (mide el gancho)",

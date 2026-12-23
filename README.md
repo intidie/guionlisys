@@ -41,6 +41,24 @@ puede apagar en **Guiones**. Con **Ajustes → Editar mi voz** cambias cómo esc
 
 **Copiar prompt** es la alternativa: deja la idea lista para la skill `reel-guionista` de Claude, que está en [`skill/`](skill/).
 
+## Cómo aprende
+
+No se entrena ningún modelo: antes de cada guion, la IA lee una libreta de lecciones que sale de cuatro sitios.
+
+- **Lo que corriges en deiLafe**: compara el guion que te dio con el que usaste y saca la regla.
+- **Lo que le dices**: en cada guion, "¿Qué no te gustó?". Queda como regla fija y manda sobre las demás.
+- **Los fallos que repite** en sus primeros borradores.
+- **Tus números de Instagram**: qué parte falló en cada reel, frente a lo normal tuyo. El gancho (cuántos pasan de los 3 segundos), la
+  historia (cuánto ven los que se quedaron) o el tema (cuántos lo comparten o guardan).
+
+En **Guiones → Lo que ha aprendido** ves las reglas, añades y borras.
+
+### Avance y estrategias
+
+El panel de la ventana principal compara tus últimos 10 reels con los 10 anteriores y dice qué parte falla más. Debajo pones una estrategia en
+prueba: trae cinco y puedes escribir la tuya. Un guion la lleva y el siguiente no, y cuando haya 5 reels de cada lado con más de 7 días dice si
+rinde más, si rinde menos o si todavía puede ser casualidad. La que funcione se queda para siempre con **Usar siempre**.
+
 ## Si Gemini y Groq se quedan sin cupo
 
 En **Ajustes** puedes activar dos respaldos. Solo entran cuando las gratuitas no contestan, en este orden:
