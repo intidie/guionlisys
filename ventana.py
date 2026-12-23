@@ -18,6 +18,7 @@ from tkinterdnd2 import DND_FILES, TkinterDnD
 
 import cazador  # noqa: F401 - para que PyInstaller lo incluya
 import guionlisys as g
+import instagram
 
 #: La misma paleta de deiLafe: grises y un solo acento.
 C = {"bg": "#121212", "surface": "#171717", "raised": "#1f1f1f", "field": "#1a1a1a", "line": "#2b2b2b",
@@ -33,7 +34,10 @@ QUIET = {"fg_color": "transparent", "hover_color": C["hover"], "text_color": C["
 APIS = (("GEMINI_API_KEY", "Gemini", "La principal: texto e imágenes. Gratis, con límite de uso.",
          "https://aistudio.google.com/apikey"),
         ("GROQ_API_KEY", "Groq", "De respaldo, por si Gemini falla o se acaba. Gratis, con límite de uso.",
-         "https://console.groq.com/keys"))
+         "https://console.groq.com/keys"),
+        (g.INSTAGRAM, "Instagram (opcional)", "Para leer cómo le fue a cada reel. Es el token de tu app de Meta; solo se lee.",
+         "https://developers.facebook.com/apps/"))
+FILAS = 20  # reels que se ven de una vez en Resultados: con más, tarda en abrir
 
 
 class Background:
@@ -79,6 +83,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.labels: List[ctk.CTkLabel] = []
         self.settings: Settings | None = None
         self.results: Results | None = None
+        self.syncing = False
 
         self.grid_columnconfigure(0, weight=2, uniform="col")
         self.grid_columnconfigure(1, weight=3, uniform="col")
@@ -97,6 +102,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self._hint("Aquí salen las ideas.\n\nPulsa «Búscame temas», o dale algo que hayas visto.")
         if not g.load_keys():
             self.say("Para empezar, pon una clave en Ajustes.", "warn")
+        if instagram.due():  # así la IA aprende de lo último aunque no se abra Resultados
+            self.after(1500, self.sync)
 
     # -------------------------------------------------------------- construcción
 
@@ -347,12 +354,49 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         else:
             self.settings = Settings(self)
 
+    # -------------------------------------------------------------- resultados
 
     def open_results(self) -> None:
         if self.results and self.results.winfo_exists():
             self.results.focus()
         elif self._try(g.load_results) is not None:
             self.results = Results(self)
+
+    def sync(self) -> None:
+        """Lee los reels de Instagram en segundo plano y actualiza los puntajes."""
+        token = g.instagram_token()
+        if not token:
+            self.open_settings()
+            return
+        if self.syncing:
+            return
+        self.syncing = True
+        self._synced("Leyendo tus reels en Instagram…", "muted")
+
+        def done(reels: List[Dict[str, Any]] | None, error: Exception | None) -> None:
+            self.syncing = False
+            try:
+                if error:
+                    raise error
+                instagram.store(reels)  # aquí y no en el otro hilo: la lista puede haber cambiado mientras tanto
+            except (g.GuionlisysError, OSError) as exc:
+                self._synced(str(exc), "err")
+                return
+            except Exception as exc:  # noqa: BLE001 - una respuesta rara de Instagram no debe quedarse en silencio
+                self._synced(f"No pude leer Instagram: {type(exc).__name__}", "err")
+                return
+            if self.results and self.results.winfo_exists():
+                self.results.refresh()
+            self._synced(f"Instagram: {len(reels)} reels leídos." if reels else "Tu cuenta no tiene reels todavía.", "ok")
+
+        self.background.start(lambda: instagram.fetch(token), done)
+
+    def _synced(self, message: str, kind: str) -> None:
+        if self.results and self.results.winfo_exists():
+            self.results.message.configure(text=message, text_color=C[kind])
+            self.results.update_button()
+        elif kind == "err":  # si nadie está mirando Resultados, solo se avisa cuando falla
+            self.say(message, "err")
 
 
 class Results(ctk.CTkToplevel):
@@ -362,17 +406,21 @@ class Results(ctk.CTkToplevel):
         super().__init__(app, fg_color=C["bg"])
         self.app = app
         self.title("Resultados")
-        self.geometry("760x620")
-        self.minsize(640, 400)
+        self.geometry("800x680")
+        self.minsize(700, 400)
         self.transient(app)
         self.after(80, self.focus)
         self.after(250, lambda: self.winfo_exists() and self.iconbitmap(g.BASE / "assets/icon.ico"))
+        self.shown = FILAS
 
-        ctk.CTkLabel(self, text="¿Cómo les fue a tus reels?", font=(UI, 15, "bold"), text_color=C["text"]).pack(
-            anchor="w", padx=20, pady=(16, 0))
+        row = ctk.CTkFrame(self, fg_color="transparent")
+        row.pack(fill="x", padx=20, pady=(16, 0))
+        ctk.CTkLabel(row, text="¿Cómo les fue a tus reels?", font=(UI, 15, "bold"), text_color=C["text"]).pack(side="left")
+        self.button = ctk.CTkButton(row, width=190, command=app.sync, **PLAIN)
+        self.button.pack(side="right")
         ctk.CTkLabel(self, justify="left", text_color=C["muted"], text=(
-            "1 = muy mal, 3 = como siempre, 5 = muy bien. Compáralos con tus otros reels y a la misma edad, por ejemplo\n"
-            "a los 7 días. Fíjate en compartidos y tiempo de visualización más que en likes.")).pack(anchor="w", padx=20)
+            "1 = muy mal, 3 = como siempre, 5 = muy bien, comparado con lo que sueles sacar. Con Instagram conectado\n"
+            "se califican solos; hasta los 7 días es provisional. Si cambias el número, el tuyo manda.")).pack(anchor="w", padx=20)
         row = ctk.CTkFrame(self, fg_color="transparent")
         row.pack(fill="x", padx=20, pady=(12, 8))
         self.new = ctk.CTkEntry(row, placeholder_text="Añade un reel que ya publicaste: ¿de qué era?", height=32,
@@ -385,6 +433,13 @@ class Results(ctk.CTkToplevel):
         self.list = ctk.CTkScrollableFrame(self, fg_color=C["bg"], scrollbar_button_color=C["line"])
         self.list.pack(fill="both", expand=True, padx=(12, 8), pady=(0, 12))
         self.refresh()
+        self.update_button()
+        if app.syncing:
+            self.message.configure(text="Leyendo tus reels en Instagram…")
+
+    def update_button(self) -> None:
+        self.button.configure(state="disabled" if self.app.syncing else "normal", text=(
+            "Leyendo…" if self.app.syncing else "Actualizar de Instagram" if g.instagram_token() else "Conectar Instagram"))
 
     def _change(self, action: Callable[[], Any]) -> Any:
         try:
@@ -394,10 +449,13 @@ class Results(ctk.CTkToplevel):
             return None
 
     def _count(self) -> None:
-        rated = sum(r["puntos"] is not None for r in self.items)
+        seen = [r for r in self.items if not r["oculto"]]
+        rated = sum(r["puntos"] is not None for r in seen)
+        last = instagram.last_time()
         self.message.configure(text_color=C["muted"], text=(
-            "" if not self.items else f"{rated} de {len(self.items)} calificados."
-            + (" Con unos 10 se empieza a ver un patrón." if rated < 10 else "")))
+            "" if not seen else f"{rated} de {len(seen)} calificados."
+            + (" Con unos 10 se empieza a ver un patrón." if rated < 10 else "")
+            + (f" Instagram leído el {last:%d/%m a las %H:%M}." if last else "")))
 
     def refresh(self) -> None:
         for child in self.list.winfo_children():
@@ -406,13 +464,26 @@ class Results(ctk.CTkToplevel):
         if items is None:
             return
         self.items = items
+        self.usual = instagram.normal(items)
         self._count()
-        if not items:
+        # primero las ideas sin calificar ni reel, que esperan algo del usuario; luego, lo más nuevo
+        seen = sorted((r for r in items if not r["oculto"]), key=lambda r: r["fecha"], reverse=True)
+        seen.sort(key=lambda r: bool(r["reel"]) or r["puntos"] is not None)
+        if not seen:
             ctk.CTkLabel(self.list, text_color=C["faint"], text=(
                 "Aquí aparece cada idea a la que le copies el prompt.\nTambién puedes añadir arriba reels que ya tenías.")
                          ).pack(pady=80)
-        for item in sorted(items, key=lambda r: r["puntos"] is not None):  # primero lo que falta por calificar
+        for item in seen[:self.shown]:
             self._row(item)
+        if len(seen) > self.shown:
+            ctk.CTkButton(self.list, text=f"Ver más ({len(seen) - self.shown})", command=self._more, **QUIET).pack(pady=8)
+
+    def _more(self) -> None:
+        self.shown += FILAS
+        self.refresh()
+
+    def _save(self) -> None:
+        self._change(lambda: g.save_results(self.items))
 
     def _row(self, item: Dict[str, Any]) -> None:
         box = ctk.CTkFrame(self.list, fg_color=C["surface"])
@@ -421,24 +492,29 @@ class Results(ctk.CTkToplevel):
         ctk.CTkLabel(box, text=item["gancho"] or item["titulo"], font=(UI, 14, "bold"), text_color=C["text"], anchor="w",
                      justify="left", wraplength=400).grid(row=0, column=0, sticky="ew", padx=14, pady=(10, 0))
         detail = f"{item['titulo']} · {item['fecha']}" if item["gancho"] else item["fecha"]
-        ctk.CTkLabel(box, text=detail, font=(UI, 12), text_color=C["faint"], anchor="w", height=18).grid(
-            row=1, column=0, sticky="ew", padx=14)
+        if data := instagram.summary(item["datos"]):
+            detail += f"\n{data}"
+        ctk.CTkLabel(box, text=detail, font=(UI, 12), text_color=C["faint"], anchor="w", justify="left", height=18,
+                     wraplength=460).grid(row=1, column=0, sticky="ew", padx=14)
         points = ctk.CTkSegmentedButton(box, values=[str(n) for n in g.PUNTOS], fg_color=C["field"], width=180,
                                         selected_color=C["text"], selected_hover_color="#ffffff",
                                         unselected_color=C["field"], unselected_hover_color=C["hover"],
                                         text_color=C["muted"], dynamic_resizing=False)
-        label = ctk.CTkLabel(box, text="", font=(UI, 12), height=18)
+        label = ctk.CTkLabel(box, text="", font=(UI, 12), height=18, width=180)
 
         def paint() -> None:
             score = item["puntos"]
-            label.configure(text=f"Le fue {g.PUNTOS[score]}" if score else "Sin calificar",
+            early = instagram.recent(item) and not item["manual"]
+            times = instagram.times(item, self.usual)
+            label.configure(text="Sin calificar todavía" if not score else f"Va {g.PUNTOS[score]} (provisional)" if early
+                            else f"Le fue {g.PUNTOS[score]}" + (f"\n{times} tus vistas normales" if times else ""),
                             text_color=C["faint" if not score else "err" if score < 3 else "muted" if score == 3 else "ok"])
             for value, button in points._buttons_dict.items():  # el elegido es claro: su número va en oscuro
                 button.configure(text_color=C["accent_text"] if value == str(score) else C["muted"])
 
         def rate(value: str) -> None:
-            item["puntos"] = int(value)
-            self._change(lambda: g.save_results(self.items))
+            item.update(puntos=int(value), manual=True)
+            self._save()
             self._count()
             paint()
 
@@ -458,13 +534,52 @@ class Results(ctk.CTkToplevel):
             text = " ".join(note.get().split())
             if text != item["nota"]:
                 item["nota"] = text
-                self._change(lambda: g.save_results(self.items))
+                self._save()
 
         note.bind("<KeyRelease>", keep_note)
         note.bind("<FocusOut>", keep_note, add="+")
-        note.grid(row=2, column=0, sticky="ew", padx=14, pady=(8, 12))
+        note.grid(row=2, column=0, sticky="ew", padx=14, pady=(8, 6))
         ctk.CTkButton(box, text="Quitar", width=60, command=lambda: self.remove(item), **QUIET).grid(
-            row=2, column=1, sticky="e", padx=14, pady=(8, 12))
+            row=2, column=1, sticky="e", padx=14, pady=(8, 6))
+        foot = ctk.CTkFrame(box, fg_color="transparent", height=1)
+        foot.grid(row=3, column=0, columnspan=2, sticky="ew", padx=8, pady=(0, 6))
+        if item["enlace"].startswith("https://"):
+            ctk.CTkButton(foot, text="Ver el reel", width=60, command=lambda: webbrowser.open(item["enlace"]),
+                          **{**QUIET, "text_color": C["ok"]}).pack(side="left")
+        if item["reel"] and item["titulo"] != self._reel_name(item):
+            ctk.CTkButton(foot, text="No es este reel", width=60, command=lambda: self.separate(item), **QUIET).pack(side="left")
+        elif not item["reel"]:
+            self._link_menu(foot, item)
+
+    @staticmethod
+    def _reel_name(item: Dict[str, Any]) -> str:
+        return instagram.own_entry(item)["titulo"]
+
+    def _link_menu(self, foot: ctk.CTkFrame, item: Dict[str, Any]) -> None:
+        """Para decir cuál es el reel de una idea cuando no se reconoció solo."""
+        free = [r for r in self.items if r["reel"] and not r["oculto"] and r["titulo"] == self._reel_name(r)]
+        free.sort(key=lambda r: r["fecha"], reverse=True)
+        names = {f"{n}. {r['titulo'][:60]} ({r['fecha']})": r for n, r in enumerate(free[:15], 1)}
+        if not names:
+            return
+        menu = ctk.CTkOptionMenu(foot, values=list(names), width=170, height=26, fg_color=C["raised"], text_color=C["muted"],
+                                 button_color=C["raised"], button_hover_color=C["hover"], dynamic_resizing=False,
+                                 command=lambda name: self.unite(item, names[name]))
+        menu.set("¿Cuál reel es?")
+        menu.pack(side="left", padx=6, pady=(0, 4))
+
+    def unite(self, item: Dict[str, Any], reel: Dict[str, Any]) -> None:
+        instagram.join(self.items, item, reel)
+        self._rescore()
+
+    def separate(self, item: Dict[str, Any]) -> None:
+        instagram.unlink(self.items, item)
+        self._rescore()
+
+    def _rescore(self) -> None:
+        instagram.score(self.items)
+        self._save()
+        self.after(10, self.refresh)  # después: el menú que se acaba de usar no se puede destruir mientras se cierra
 
     def add(self) -> None:
         added = self._change(lambda: g.add_result(self.new.get()))
@@ -476,9 +591,11 @@ class Results(ctk.CTkToplevel):
             self.message.configure(text="Ese ya estaba en la lista.", text_color=C["warn"])
 
     def remove(self, item: Dict[str, Any]) -> None:
-        self.items = [r for r in self.items if r is not item]
-        self._change(lambda: g.save_results(self.items))
-        self.refresh()
+        if item["reel"]:
+            item["oculto"] = True
+        else:
+            self.items = [r for r in self.items if r is not item]
+        self._rescore()
 
 
 class Settings(ctk.CTkToplevel):
@@ -487,18 +604,18 @@ class Settings(ctk.CTkToplevel):
         self.app = app
         self.title("Ajustes")
         self.after(250, lambda: self.winfo_exists() and self.iconbitmap(g.BASE / "assets/icon.ico"))  # ctk pone el suyo
-        self.geometry("620x440")
+        self.geometry("640x560")
         self.resizable(False, False)
         self.transient(app)
         self.after(80, self.focus)
 
-        ctk.CTkLabel(self, text="Claves de IA", font=(UI, 15, "bold"), text_color=C["text"]).pack(
+        ctk.CTkLabel(self, text="Claves", font=(UI, 15, "bold"), text_color=C["text"]).pack(
             anchor="w", padx=20, pady=(16, 0))
-        ctk.CTkLabel(self, text=f"Con una basta. Se guardan solo en este PC: {g.ENV_FILE}",
+        ctk.CTkLabel(self, text=f"De IA, con una basta. Se guardan solo en este PC: {g.ENV_FILE}",
                      text_color=C["muted"]).pack(anchor="w", padx=20)
         self.entries: Dict[str, ctk.CTkEntry] = {}
         self.results: Dict[str, ctk.CTkLabel] = {}
-        stored = g.load_keys()
+        stored = g.load_keys([key for key, *_ in APIS])
         for key, name, use, url in APIS:
             box = ctk.CTkFrame(self, fg_color=C["surface"])
             box.pack(fill="x", padx=20, pady=(10, 0))
@@ -513,7 +630,7 @@ class Settings(ctk.CTkToplevel):
             ctk.CTkButton(box, text="Probar", width=70, command=lambda k=key: self.check(k), **PLAIN).grid(row=1, column=1)
             ctk.CTkButton(box, text="Conseguir", width=84, command=lambda u=url: webbrowser.open(u), **QUIET).grid(
                 row=1, column=2, padx=(4, 10))
-            result = ctk.CTkLabel(box, text=use, text_color=C["faint"], font=(UI, 12))
+            result = ctk.CTkLabel(box, text=use, text_color=C["faint"], font=(UI, 12), justify="left", wraplength=560)
             result.grid(row=2, column=0, columnspan=3, sticky="w", padx=14, pady=(0, 8))
             self.entries[key], self.results[key] = entry, result
 
@@ -569,12 +686,18 @@ class Settings(ctk.CTkToplevel):
             self.tell(key, "Traída. Falta pulsar Guardar.", "ok")
 
     def save(self) -> None:
+        before = g.instagram_token()
         try:
             g.save_keys({key: entry.get() for key, entry in self.entries.items()})
         except OSError as exc:
             self.tell(APIS[0][0], f"No se pudo guardar: {exc}", "err")
             return
         self.app.say("Claves guardadas." if g.load_keys() else "No hay ninguna clave.", "ok" if g.load_keys() else "warn")
+        if self.app.results and self.app.results.winfo_exists():
+            self.app.results.update_button()
+        if g.instagram_token() not in ("", before):
+            self.app.open_results()
+            self.app.sync()
         self.destroy()
 
 

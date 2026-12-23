@@ -32,19 +32,49 @@ En las ideas sacadas de tu texto o imagen, "De memoria de la IA" significa que e
 
 ## Que aprenda de tus resultados
 
-En **Resultados** calificas del 1 al 5 cómo le fue a cada reel. Ahí aparece solo cada idea a la que le copies el prompt, y
-puedes añadir reels que ya tenías. La IA recibe los 6 mejores y los 4 peores, con tu nota de por qué, cada vez que pides
-ideas. Con unos 10 calificados se empieza a ver un patrón; antes, los toma solo como pista.
+En **Resultados** está cada reel con un puntaje del 1 al 5. Hay dos formas de llenarlo:
+
+- **Con Instagram conectado**, solo. Lee tus últimos 60 reels al abrir el programa (cada 12 horas) o cuando pulses el botón.
+- **A mano**: aparece cada idea a la que le copies el prompt, y puedes añadir reels que ya tenías.
+
+El puntaje automático dice cuántas veces lo normal rindió el reel, comparado con la mediana de los tuyos: vistas (pesan el
+doble), gente que pasa de los 3 primeros segundos, segundos vistos y porcentaje de compartidos y guardados.
+
+| Rindió | Puntaje |
+|---|---|
+| 1,8 veces lo normal o más | 5, extraordinario |
+| de 1,25 a 1,8 | 4 |
+| de 0,8 a 1,25 | 3 |
+| de 0,56 a 0,8 | 2 |
+| menos de 0,56 | 1, fracasó |
+
+Hacen falta 5 reels con más de 7 días. Los más nuevos llevan un puntaje provisional, del que la IA todavía no aprende. Si
+cambias un número, el tuyo manda.
+
+Cada vez que pides ideas, la IA recibe los extraordinarios, los que fracasaron y sus cifras, para acercarse a unos y huir de
+los otros. Cuando publicas una idea de aquí, el programa intenta reconocer su reel por el pie; si no lo logra, elígelo en
+"¿Cuál reel es?".
+
+### Conectar Instagram
+
+Necesitas una cuenta profesional y una app propia en [Meta for Developers](https://developers.facebook.com/apps/), que puede
+quedarse sin publicar:
+
+1. Crea la app con el caso de uso de la API de Instagram. En **Permisos y funciones**, añade `instagram_manage_insights`.
+2. En **Roles de la aplicación**, añade tu cuenta como evaluador de Instagram y acepta la invitación
+   [en Instagram](https://www.instagram.com/accounts/manage_access/).
+3. En **API setup with Unified login**, crea la configuración, añádele `instagram_manage_insights` y genera el token.
+4. Pégalo en **Ajustes → Instagram**. El programa solo lee; no publica ni cambia nada.
 
 ## Tus claves y tus datos
 
 Se guardan solo en tu PC, en `%USERPROFILE%\.guionlisys`, fuera de la carpeta del programa y del código:
 
-- `.env`: las claves, en texto sin cifrar. No compartas ese archivo.
-- `data/`: las ideas que te han salido, tus puntajes y las capturas que pegaste.
+- `.env`: las claves y el token de Instagram, en texto sin cifrar. No compartas ese archivo.
+- `data/`: las ideas que te han salido, tus puntajes, las cifras de tus reels y las capturas que pegaste.
 - `criterio.md`: tu criterio, si lo editas.
 
-Los textos, las imágenes, los artículos encontrados y los reels calificados se envían a Gemini o a Groq, que es quien responde. Las imágenes van reducidas y sin
+Los textos, las imágenes, los artículos encontrados y los reels calificados (el pie y sus cifras) se envían a Gemini o a Groq, que es quien responde. Las imágenes van reducidas y sin
 metadatos.
 
 ## Cambiar el criterio

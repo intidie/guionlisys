@@ -1,0 +1,322 @@
+"""Lee en Instagram cómo le fue a cada reel y lo pasa a Resultados.
+
+Usa la API oficial de Meta (graph.facebook.com) con el token que el usuario pega en Ajustes. Solo lee.
+"""
+from __future__ import annotations
+
+import json
+import re
+import unicodedata
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
+from math import log2
+from statistics import median
+from typing import Any, Dict, List
+
+import guionlisys as g
+
+API = "https://graph.facebook.com/v27.0"
+REELS = 60    # los más nuevos: lo que funcionaba hace años ya no enseña mucho
+DIAS = 7      # antes de una semana, un reel todavía está sumando vistas
+MINIMO = 5    # con menos reels no hay un «como siempre» con el que comparar
+CADA = timedelta(hours=12)
+#: métrica de Instagram -> nombre en Resultados. Las dos últimas son nuevas y Meta podría quitarlas.
+METRICAS = {"views": "vistas", "likes": "me_gusta", "comments": "comentarios", "saved": "guardados",
+            "shares": "compartidos", "ig_reels_avg_watch_time": "segundos", "reels_skip_rate": "salto"}
+#: Cuánto cuenta cada medida en el puntaje.
+PESOS = {"vistas": 2, "retenidos": 1, "segundos": 1, "pasados": 1}
+#: Desde cuántas veces lo normal se sacan 2, 3, 4 y 5 puntos. Igual de lejos hacia abajo que hacia arriba.
+ESCALONES = (1 / 1.8, 0.8, 1.25, 1.8)
+DEL_REEL = ("reel", "pie", "tema", "enlace", "fecha", "datos")
+NUEVAS = ("ig_reels_avg_watch_time", "reels_skip_rate")
+
+
+class ApiError(g.GuionlisysError):
+    def __init__(self, code: int, message: str) -> None:
+        self.code = code
+        super().__init__(message)
+
+
+def explain(code: int, status: int, message: str = "") -> str:
+    if code == 190:
+        return "Instagram no acepta el token: está mal copiado o ya no vale. Genera otro en Meta y pégalo en Ajustes."
+    if code == 10 or 200 <= code < 300:
+        return "Al token le falta un permiso. Tiene que llevar instagram_basic e instagram_manage_insights."
+    if code in (4, 17, 32, 613, 80002):
+        return "Instagram pide esperar: demasiadas consultas. Prueba en una hora."
+    return f"Instagram respondió con un error ({code or status}). {message[:160]}".strip()
+
+
+def call(path: str, token: str, **params: Any) -> Dict[str, Any]:
+    """Una consulta. El token va en la cabecera y no en la dirección, para que no salga en ningún error."""
+    import requests
+
+    for attempt in (1, 2):
+        try:
+            reply = requests.get(f"{API}/{path}", params=params, timeout=30, headers={"Authorization": f"Bearer {token}"})
+            break
+        except (requests.ConnectionError, requests.Timeout) as exc:
+            if attempt == 2:
+                raise g.GuionlisysError("No hay conexión con Instagram.") from exc
+        except (requests.RequestException, ValueError) as exc:  # caracteres que no caben en un token
+            raise ApiError(190, explain(190, 0)) from exc
+    try:
+        data = reply.json()
+    except ValueError:
+        data = None
+    if not isinstance(data, dict):
+        raise ApiError(0, explain(0, reply.status_code))
+    if reply.status_code != 200 or "error" in data:
+        error = data.get("error") or {}
+        code = int(error.get("code") or 0)
+        raise ApiError(code, explain(code, reply.status_code, str(error.get("message") or "").replace(token, "…")))
+    return data
+
+
+def account(token: str) -> Dict[str, str]:
+    accounts = call("me/assigned_instagram_accounts", token, fields="id,username").get("data") or []
+    if not accounts:
+        raise g.GuionlisysError("El token funciona, pero no tiene ninguna cuenta de Instagram. Genera otro y marca la tuya.")
+    return accounts[0]
+
+
+def insights(reel: str, token: str) -> Dict[str, float]:
+    """Los números de un reel. Los que Instagram no da se quedan fuera: no son ceros."""
+    try:
+        rows = call(f"{reel}/insights", token, metric=",".join(METRICAS))
+    except ApiError as exc:
+        if exc.code != 100:  # 100: alguna métrica no vale para este reel
+            raise
+        try:
+            rows = call(f"{reel}/insights", token, metric=",".join(m for m in METRICAS if m not in NUEVAS))
+        except ApiError as again:
+            if again.code != 100:
+                raise
+            return {}  # por ejemplo, publicado antes de que la cuenta fuera profesional
+    found = {}
+    for row in rows.get("data") or []:
+        value = ((row.get("values") or [{}])[0]).get("value")
+        if row.get("name") in METRICAS and isinstance(value, (int, float)):
+            found[METRICAS[row["name"]]] = value
+    if "segundos" in found:
+        found["segundos"] = round(found["segundos"] / 1000, 1)  # llega en milisegundos
+    return found
+
+
+def fetch(token: str, count: int = REELS) -> List[Dict[str, Any]]:
+    """Los últimos reels, del más nuevo al más viejo, con sus números."""
+    user = account(token)["id"]
+    reels: List[Dict[str, Any]] = []
+    after: Dict[str, str] = {}
+    for _ in range(6):  # las fotos también cuentan en cada página
+        page = call(f"{user}/media", token, limit=50, **after,
+                    fields="id,caption,media_type,media_product_type,permalink,timestamp")
+        reels += [m for m in page.get("data") or [] if m.get("media_product_type") == "REELS"]
+        paging = page.get("paging") or {}
+        cursor = (paging.get("cursors") or {}).get("after")
+        if len(reels) >= count or not cursor or not paging.get("next"):
+            break
+        after = {"after": cursor}
+    reels = reels[:count]
+    with ThreadPoolExecutor(6) as pool:
+        numbers = list(pool.map(lambda m: insights(m["id"], token), reels))
+    return [{"reel": str(m["id"]), "pie": title_of(m.get("caption") or ""), "tema": topic_of(m.get("caption") or ""),
+             "enlace": str(m.get("permalink") or ""),
+             "fecha": str(m.get("timestamp") or "")[:10], "datos": n} for m, n in zip(reels, numbers)]
+
+
+def check(token: str) -> str:
+    """"" si el token sirve para leer estadísticas, o el motivo."""
+    try:
+        fetch(token, 1)
+    except g.GuionlisysError as exc:
+        return str(exc)
+    return ""
+
+
+# ---------------------------------------------------------------- pasar a Resultados
+
+def title_of(caption: str) -> str:
+    """La primera línea del pie que diga algo, sin etiquetas."""
+    for line in caption.splitlines():
+        line = " ".join(re.sub(r"[#@]\w+", "", line).split())
+        if re.search(r"\w", line):
+            return line if len(line) <= 90 else line[:90].rsplit(" ", 1)[0] + "…"
+    return ""
+
+
+def topic_of(caption: str) -> str:
+    """El comienzo del pie completo: el título solo («Coincidencia?») a veces no dice de qué iba."""
+    return " ".join(re.sub(r"[#@]\w+", "", caption).split())[:180]
+
+
+def words(text: str) -> set:
+    plain = unicodedata.normalize("NFKD", text.lower()).encode("ascii", "ignore").decode()
+    return {w[:6] for w in re.findall(r"\w{4,}", plain)}  # 6 letras: «hackearon» y «hackeado» cuentan igual
+
+
+def same_story(item: Dict[str, Any], reel: Dict[str, Any]) -> bool:
+    """Si el reel es claramente el de esa idea. Ante la duda, no: unir mal le enseñaría algo falso a la IA."""
+    idea, caption = words(f"{item['titulo']} {item['gancho']}"), words(reel["pie"])
+    shared = len(idea & caption)
+    return reel["fecha"] >= item["fecha"] and shared >= 3 and shared >= 0.5 * min(len(idea), len(caption))
+
+
+def link(item: Dict[str, Any], reel: Dict[str, Any]) -> None:
+    item.update({k: reel[k] for k in DEL_REEL})
+
+
+def own_entry(reel: Dict[str, Any]) -> Dict[str, Any]:
+    """La entrada de un reel que no salió de ninguna idea de aquí."""
+    return g.new_result(reel["pie"] or f"Reel del {reel['fecha']}", **{k: reel[k] for k in DEL_REEL})
+
+
+def unlink(results: List[Dict[str, Any]], item: Dict[str, Any]) -> None:
+    """Separa una idea de un reel que no era el suyo. El reel queda en la lista por su cuenta."""
+    results.insert(results.index(item) + 1, own_entry(item))
+    item.update(g.new_result(item["titulo"], item["gancho"], nota=item["nota"]))
+
+
+def join(results: List[Dict[str, Any]], item: Dict[str, Any], reel: Dict[str, Any]) -> None:
+    """Une una idea con la entrada de su reel, que desaparece como entrada aparte."""
+    link(item, reel)
+    if reel["manual"] and not item["manual"]:
+        item.update(puntos=reel["puntos"], manual=True)
+    item["nota"] = item["nota"] or reel["nota"]
+    results[:] = [r for r in results if r is not reel]
+
+
+def merge(results: List[Dict[str, Any]], reels: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Actualiza los reels conocidos, une los nuevos con su idea y pone los puntajes."""
+    results = [dict(r) for r in results]
+    known = {r["reel"]: r for r in results if r["reel"]}
+    fresh = []
+    for reel in reels:
+        if reel["reel"] in known:
+            item = known[reel["reel"]]
+            if item["titulo"] == own_entry(item)["titulo"]:  # sin idea: el título es el pie, que se puede haber editado
+                item["titulo"] = own_entry(reel)["titulo"]
+            link(item, reel)
+            continue
+        ideas = [r for r in results if not r["reel"] and same_story(r, reel)]
+        if len(ideas) == 1:
+            link(ideas[0], reel)
+        else:
+            fresh.append(own_entry(reel))
+    results = fresh + results
+    score(results)
+    return results
+
+
+def measures(datos: Dict[str, float]) -> Dict[str, float]:
+    """Lo que se compara entre reels, siempre «más es mejor»."""
+    found = {}
+    if views := datos.get("vistas"):
+        found["vistas"] = views
+        if "compartidos" in datos and "guardados" in datos:
+            found["pasados"] = (datos["compartidos"] + datos["guardados"]) / views
+        if "segundos" in datos:
+            found["segundos"] = datos["segundos"]
+        if "salto" in datos:
+            found["retenidos"] = 100 - datos["salto"]
+    return found
+
+
+def recent(item: Dict[str, Any], today: str = "") -> bool:
+    """Si todavía está sumando vistas: su puntaje es provisional y la IA no aprende de él."""
+    limit = (datetime.fromisoformat(today) if today else datetime.now(timezone.utc)) - timedelta(days=DIAS)
+    return bool(item["reel"]) and item["fecha"] > f"{limit:%Y-%m-%d}"
+
+
+def normal(results: List[Dict[str, Any]]) -> Dict[str, float]:
+    """Lo habitual del usuario en cada medida: la mediana, que un reel viral no mueve. {} si hay pocos reels."""
+    data = [m for r in results if r["reel"] and not r["oculto"] and not recent(r) and (m := measures(r["datos"]))]
+    if len(data) < MINIMO:
+        return {}
+    return {name: median(values) for name in PESOS if (values := [m[name] for m in data if name in m])}
+
+
+def strength(item: Dict[str, Any], usual: Dict[str, float]) -> float | None:
+    """Cuántas veces lo normal rindió un reel (1 = como siempre), o None si no se puede saber.
+
+    Es la media geométrica de sus medidas, así que cuenta la magnitud: 12 veces las vistas pesa mucho más que 2.
+    """
+    total = weights = 0.0
+    for name, value in measures(item["datos"]).items():
+        if not usual.get(name):
+            continue
+        ratio = max(value / usual[name], 0.05)
+        if name == "vistas":
+            if ratio < 1 and recent(item):  # le faltan días para llegar a sus vistas: no se le castiga por eso
+                continue
+        else:
+            ratio = min(max(ratio, 0.33), 3)  # con pocas vistas, tres guardados disparan el porcentaje
+        total += PESOS[name] * log2(ratio)
+        weights += PESOS[name]
+    return 2 ** (total / weights) if weights else None
+
+
+def score(results: List[Dict[str, Any]]) -> None:
+    """Puntaje de 1 a 5 de cada reel frente a lo normal del usuario. No toca los que puso él a mano."""
+    usual = normal(results)
+    for item in results:
+        if item["reel"] and not item["manual"]:
+            power = None if item["oculto"] else strength(item, usual)
+            item["puntos"] = power and 1 + sum(power >= step for step in ESCALONES)
+
+
+def lesson_weight(item: Dict[str, Any], usual: Dict[str, float]) -> float:
+    """Lo que pesa para la IA. Si el usuario puso el puntaje, manda el suyo."""
+    typical = {1: 0.4, 2: 0.65, 3: 1.0, 4: 1.4, 5: 2.0}[item["puntos"]]
+    return typical if item["manual"] else strength(item, usual) or typical
+
+
+def times(item: Dict[str, Any], usual: Dict[str, float]) -> str:
+    """«11,8 veces sus vistas normales», o "" si no se sabe."""
+    views = item["datos"].get("vistas")
+    return f"{number(views / usual['vistas'], 'veces')}×" if views and usual.get("vistas") else ""
+
+
+def summary(datos: Dict[str, float]) -> str:
+    """«12.400 vistas · 38% se fue en los 3 primeros segundos · 14,2 s vistos de media · 2,1% compartidos y guardados»."""
+    own = measures(datos)
+    parts = [f"{number(datos['vistas'], 'vistas')} vistas"] if "vistas" in datos else []
+    if "retenidos" in own:
+        parts.append(f"{number(100 - own['retenidos'], 'salto')}% se fue en los 3 primeros segundos")
+    if "segundos" in own:
+        parts.append(f"{number(own['segundos'], 'segundos')} s vistos de media")
+    if "pasados" in own:
+        parts.append(f"{number(100 * own['pasados'], 'pasados')}% compartidos y guardados")
+    return " · ".join(parts)
+
+
+def number(value: float, name: str) -> str:
+    digits = {"vistas": 0, "salto": 0}.get(name, 1)
+    return f"{value:,.{digits}f}".translate(str.maketrans(",.", ".,"))
+
+
+# ---------------------------------------------------------------- cuándo tocó la última vez
+
+def stamp_file():
+    return g.DATA / "instagram.json"
+
+
+def last_time() -> datetime | None:
+    """Cuándo se leyó por última vez con esta versión (otra pudo puntuar distinto)."""
+    try:
+        stamp = json.loads(stamp_file().read_text(encoding="utf-8"))
+        return datetime.fromisoformat(stamp["actualizado"]) if stamp.get("version") == g.__version__ else None
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def due() -> bool:
+    last = last_time()
+    return bool(g.instagram_token()) and (last is None or datetime.now() - last > CADA)
+
+
+def store(reels: List[Dict[str, Any]]) -> None:
+    """Guarda lo leído. Va aparte de ``fetch`` porque no debe pisar lo que el usuario edita mientras se descarga."""
+    g.save_results(merge(g.load_results(), reels))
+    stamp_file().write_text(json.dumps({"actualizado": datetime.now().isoformat(timespec="seconds"),
+                                        "version": g.__version__}), encoding="utf-8")

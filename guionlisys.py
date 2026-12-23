@@ -15,9 +15,9 @@ import sys
 import time
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Callable, Dict, List
+from typing import Any, Callable, Dict, Iterable, List
 
-__version__ = "1.2.0"
+__version__ = "1.3.0"
 
 #: Lo que viene con el programa (dentro del .exe, PyInstaller lo deja en _MEIPASS).
 BASE = Path(getattr(sys, "_MEIPASS", None) or Path(__file__).resolve().parent)
@@ -34,6 +34,7 @@ RESULTADOS = DATA / "resultados.json"
 PUNTOS = {1: "muy mal", 2: "mal", 3: "normal", 4: "bien", 5: "muy bien"}
 
 KEYS = ("GEMINI_API_KEY", "GROQ_API_KEY")
+INSTAGRAM = "INSTAGRAM_TOKEN"  # aparte: no es una IA y no viene en el .env de otros programas
 IMAGE_EXT = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp"}
 IMAGE_SIDE = 1536  # px del lado largo: se lee el texto de una captura y no pesa de más
 TIMEOUT = 90
@@ -84,9 +85,13 @@ def read_env(path: Path) -> Dict[str, str]:
     return values
 
 
-def load_keys() -> Dict[str, str]:
+def load_keys(names: Iterable[str] = KEYS) -> Dict[str, str]:
     stored = read_env(ENV_FILE) if ENV_FILE.exists() else {}
-    return {k: v for k in KEYS if (v := stored.get(k) or os.environ.get(k))}
+    return {k: v for k in names if (v := stored.get(k) or os.environ.get(k))}
+
+
+def instagram_token() -> str:
+    return load_keys([INSTAGRAM]).get(INSTAGRAM, "")
 
 
 def save_keys(values: Dict[str, str]) -> None:
@@ -114,6 +119,10 @@ def import_keys(source: Path) -> List[str]:
 
 def check_key(key: str, value: str) -> str:
     """Prueba una clave pidiendo la lista de modelos (no gasta cuota de ideas). Devuelve "" si sirve, o el motivo."""
+    if key == INSTAGRAM:
+        import instagram
+
+        return instagram.check(value)
     import requests
 
     url = next(m[1] for m in MODELOS if m[2] == key).replace("/chat/completions", "/models")
@@ -230,14 +239,29 @@ def own_criterion() -> Path:
     return CRITERIO
 
 
+def new_result(title: str, hook: str = "", **more: Any) -> Dict[str, Any]:
+    """Un tema en Resultados. ``puntos`` es None sin calificar y ``manual`` dice si lo puso el usuario.
+
+    ``reel`` (y ``pie``, ``tema``, ``enlace``, ``datos``) se llenan al leerlo de Instagram. ``oculto``: un reel que el usuario
+    quitó; se conserva para que no vuelva a aparecer en la próxima lectura.
+    """
+    return {"titulo": title, "gancho": hook, "nota": "", "puntos": None, "manual": False,
+            "fecha": f"{datetime.now():%Y-%m-%d}", "reel": "", "pie": "", "tema": "", "enlace": "", "datos": {},
+            "oculto": False, **more}
+
+
 def load_results() -> List[Dict[str, Any]]:
-    """Los temas usados, del más nuevo al más viejo. ``puntos`` es None mientras no se califiquen."""
+    """Los temas usados, del más nuevo al más viejo."""
     if not RESULTADOS.exists():
         return []
     try:
         results = json.loads(RESULTADOS.read_text(encoding="utf-8"))
-        return [{"titulo": str(r["titulo"]), "gancho": str(r.get("gancho") or ""), "nota": str(r.get("nota") or ""),
-                 "puntos": r["puntos"] if r.get("puntos") in PUNTOS else None, "fecha": str(r.get("fecha") or "")}
+        texts = ("nota", "fecha", "reel", "pie", "tema", "enlace")
+        return [new_result(str(r["titulo"]), str(r.get("gancho") or ""), **{k: str(r.get(k) or "") for k in texts},
+                           puntos=r["puntos"] if r.get("puntos") in PUNTOS else None,
+                           manual=bool(r.get("manual", r.get("puntos") in PUNTOS)),  # antes de la 1.3 todos eran a mano
+                           oculto=bool(r.get("oculto")),
+                           datos={k: v for k, v in (r.get("datos") or {}).items() if isinstance(v, (int, float))})
                 for r in results]
     except (ValueError, KeyError, TypeError, AttributeError) as exc:
         raise GuionlisysError(f"No se puede leer {RESULTADOS}. Corrígelo o quítalo de esa carpeta.") from exc
@@ -258,32 +282,49 @@ def add_result(title: str, hook: str = "") -> bool:
     results = load_results()
     if any((r["titulo"].lower(), r["gancho"]) == (title.lower(), hook) for r in results):
         return False
-    save_results([{"titulo": title, "gancho": hook, "nota": "", "puntos": None,
-                   "fecha": f"{datetime.now():%Y-%m-%d}"}] + results)
+    save_results([new_result(title, hook)] + results)
     return True
 
 
 def lessons(results: List[Dict[str, Any]]) -> str:
-    """Lo que la IA debe aprender de los reels publicados: los mejores y los peores, con lo que anotó el usuario."""
-    def lines(chosen: List[Dict[str, Any]]) -> str:
-        return "\n".join(f"- {r['titulo']}" + (f" | gancho: {r['gancho']}" if r["gancho"] else "")
-                         + f" | le fue {PUNTOS[r['puntos']]}" + (f" | por qué: {r['nota']}" if r["nota"] else "")
-                         for r in chosen)
+    """Lo que la IA debe aprender de los reels publicados: los que más se salieron de lo normal, para bien y para mal."""
+    import instagram
 
-    # sorted respeta el orden de los empates, así que entre iguales van primero los más nuevos
-    good = sorted((r for r in results if (r["puntos"] or 0) >= 4), key=lambda r: -r["puntos"])[:6]
-    bad = sorted((r for r in results if r["puntos"] in (1, 2)), key=lambda r: r["puntos"])[:4]
-    if not good and not bad:
+    usual = instagram.normal(results)
+    rated = [r for r in results if r["puntos"] and not r["oculto"] and (r["manual"] or not instagram.recent(r))]
+
+    def section(title: str, points: int, limit: int) -> str:
+        # sorted respeta el orden de los empates, así que entre iguales van primero los más nuevos
+        chosen = sorted((r for r in rated if r["puntos"] == points), key=lambda r: instagram.lesson_weight(r, usual),
+                        reverse=points > 3)[:limit]
+        lines = []
+        for r in chosen:
+            parts = [r["titulo"] if r["gancho"] else r["tema"] or r["titulo"]]
+            if r["gancho"]:
+                parts.append(f"gancho: {r['gancho']}")
+            if times := instagram.times(r, usual):
+                parts.append(f"{times} sus vistas normales, {instagram.summary(r['datos']).partition(' · ')[2]}".rstrip(", "))
+            if r["nota"]:
+                parts.append(f"por qué: {r['nota']}")
+            lines.append("- " + " | ".join(parts))
+        return f"\n{title}:\n" + "\n".join(lines) + "\n" if lines else ""
+
+    body = (section("EXTRAORDINARIOS (lo que más pesa: búscale lo que tienen en común)", 5, 6)
+            + section("Funcionaron", 4, 5) + section("FRACASARON (huye de esto)", 1, 6) + section("Flojos", 2, 4))
+    if not body:
         return ""
-    rated = sum(r["puntos"] is not None for r in results)
-    text = f"## Cómo le fue de verdad a lo que publicó el usuario ({rated} calificados)\n"
-    if good:
-        text += f"\nFuncionaron:\n{lines(good)}\n"
-    if bad:
-        text += f"\nNo funcionaron:\n{lines(bad)}\n"
-    text += ("\nFíjate en qué tienen en común (tipo de premisa, de gancho, de polémica) y úsalo para elegir y ordenar las "
-             "ideas. No copies esos ganchos ni repitas esos temas, salvo que el material trate de uno de ellos.")
-    if rated < 10:
+    text = f"## Cómo le fue de verdad a lo que publicó el usuario ({len(rated)} calificados)\n{body}"
+    text += ("\nVan del más fuerte al más débil de su lado. Un extraordinario pesa como tres que solo funcionaron. Fíjate en qué "
+             "comparten (tipo de tema, de premisa, de gancho) y en qué se diferencian de los que fracasaron. Pon primero las "
+             "ideas que se parecen a los extraordinarios y descarta las que se parecen a los que fracasaron. No copies esos "
+             "ganchos ni repitas esos temas, salvo que el material trate de uno de ellos.")
+    if usual:
+        names = {"retenidos": "{}% se va en los 3 primeros segundos (mide el gancho)",
+                 "segundos": "{} s vistos (mide la historia)", "pasados": "{}% compartidos y guardados (mide el tema)"}
+        shown = {**usual, "retenidos": 100 - usual.get("retenidos", 0), "pasados": 100 * usual.get("pasados", 0)}
+        text += " Lo normal suyo: " + ", ".join(
+            form.format(instagram.number(shown[k], "salto" if k == "retenidos" else k)) for k, form in names.items() if k in usual) + "."
+    if len(rated) < 10:
         text += " Son pocos datos: tómalos como pista, no como regla. El criterio de arriba sigue mandando."
     return text
 

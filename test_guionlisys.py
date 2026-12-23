@@ -12,6 +12,7 @@ from PIL import Image
 
 import cazador
 import guionlisys as g
+import instagram
 import terminal
 
 REAL_PATHS = (g.ENV_FILE, g.DATA, g.ULTIMAS, g.HISTORIAL, g.CRITERIO, g.RESULTADOS)
@@ -43,7 +44,7 @@ class Tests(unittest.TestCase):
         p = mock.patch.dict("os.environ")
         p.start()
         self.addCleanup(p.stop)
-        for key in g.KEYS:
+        for key in (*g.KEYS, g.INSTAGRAM):
             g.os.environ.pop(key, None)
 
     def with_keys(self):
@@ -93,9 +94,9 @@ class Tests(unittest.TestCase):
         results[2]["puntos"], results[3]["puntos"] = 3, 5
         g.save_results(results)
         text = system()
-        good, bad = text.split("No funcionaron:")
-        self.assertIn("- La pecera | gancho: Hackearon un casino | le fue muy bien", good)
-        self.assertIn("- Aburrido | le fue muy mal | por qué: muy largo", bad)
+        good, bad = text.split("FRACASARON")
+        self.assertIn("- La pecera | gancho: Hackearon un casino\n", good)
+        self.assertIn("- Aburrido | por qué: muy largo", bad)
         self.assertIn("(3 calificados)", good)
         self.assertIn("pocos datos", bad)
         for hidden in ("- Normal", "- Sin nota"):
@@ -107,6 +108,106 @@ class Tests(unittest.TestCase):
         with self.assertRaisesRegex(g.GuionlisysError, "No se puede leer"):
             g.add_result("x")
         self.assertEqual(g.RESULTADOS.read_text(encoding="utf-8"), "[{roto")
+
+    @staticmethod
+    def reel(n, views, fecha="2026-01-01", pie="", **datos):
+        return {"reel": str(n), "pie": pie or f"Pie {n}", "tema": pie or f"Pie {n}", "enlace": f"https://i/{n}", "fecha": fecha, "datos": {"vistas": views, **datos}}
+
+    def test_results_from_older_versions_stay_as_rated_by_the_user(self):
+        g.DATA.mkdir()
+        g.RESULTADOS.write_text('[{"titulo": "A", "puntos": 2}, {"titulo": "B", "puntos": null}]', encoding="utf-8")
+        self.assertEqual([(r["puntos"], r["manual"], r["reel"]) for r in g.load_results()], [(2, True, ""), (None, False, "")])
+
+    def test_instagram_scores_by_how_far_from_normal(self):
+        views = {1: 300, 2: 700, 3: 1000, 4: 1000, 5: 1100, 6: 1500, 7: 12000}
+        reels = [self.reel(n, v) for n, v in views.items()]
+        self.assertEqual([r["puntos"] for r in instagram.merge([], reels[:4])], [None] * 4)  # muy pocos para comparar
+        new = [self.reel(8, 100, fecha="2999-01-01", salto=50), self.reel(9, 5000, fecha="2999-01-01")]
+        results = instagram.merge([], [{**r, "datos": {**r["datos"], "salto": 50}} for r in reels] + new)
+        points = {r["reel"]: r["puntos"] for r in results}
+        # al 8, recién publicado, no se le castiga por llevar pocas vistas; al 9 ya se le premia
+        self.assertEqual(points, {"1": 1, "2": 2, "3": 3, "4": 3, "5": 3, "6": 4, "7": 5, "8": 3, "9": 5})
+        self.assertNotIn("Pie 9", g.lessons(results))  # provisional: todavía no enseña
+        next(r for r in results if r["reel"] == "1").update(puntos=5, manual=True)
+        next(r for r in results if r["reel"] == "7")["oculto"] = True
+        results = instagram.merge(results, reels)
+        points = {r["reel"]: r["puntos"] for r in results}
+        self.assertEqual((points["1"], points["7"], len(results)), (5, None, 9))  # el quitado no vuelve a entrar
+        self.assertIn("Corregido", [r["titulo"] for r in instagram.merge(results, [self.reel(3, 1, pie="Corregido")])])
+
+    def test_missing_numbers_are_not_zeros(self):
+        reels = [self.reel(n, 100 * n) for n in range(1, 6)] + [{**self.reel(7, 0), "datos": {}}]
+        self.assertIsNone(next(r for r in instagram.merge([], reels) if r["reel"] == "7")["puntos"])
+        self.assertEqual(instagram.measures({"vistas": 100, "compartidos": 3}), {"vistas": 100})
+
+    def test_reel_finds_its_idea_and_can_be_undone(self):
+        idea = g.new_result("El casino y la pecera", "Hackearon un casino por la pecera", fecha="2026-01-01")
+        other = g.new_result("El robot del ascensor", fecha="2026-01-01")
+        mine = self.reel(1, 100, pie="Hackean un casino usando el termómetro de la pecera")
+        results = instagram.merge([idea, other], [mine, self.reel(2, 50, pie="Un casino cualquiera")])
+        found = next(r for r in results if r["reel"] == "1")
+        self.assertEqual((found["gancho"], len(results)), (idea["gancho"], 3))
+        self.assertEqual(len(instagram.merge([idea], [{**mine, "fecha": "2025-12-31"}])), 2)  # anterior a la idea
+        instagram.unlink(results, found)
+        self.assertEqual((found["reel"], found["datos"], len(results)), ("", {}, 4))
+        results = instagram.merge(results, [mine])
+        self.assertEqual(len(results), 4)  # no se vuelve a unir solo
+        found = next(r for r in results if r["gancho"])
+        instagram.join(results, found, next(r for r in results if r["reel"] == "1"))
+        self.assertEqual((found["reel"], len(results)), ("1", 3))
+
+    def test_ai_gets_the_extraordinary_first(self):
+        reels = [self.reel(n, v, segundos=10.0, salto=50, compartidos=v // 50, guardados=0)
+                 for n, v in enumerate((100, 1000, 1000, 1000, 1000, 9000, 30000), 1)]
+        text = g.lessons(instagram.merge([], reels))
+        best, worst = text.split("FRACASARON")
+        self.assertLess(best.index("Pie 7 | 30,0× sus vistas normales, 50% se fue"), best.index("Pie 6 | 9,0×"))
+        self.assertIn("- Pie 1 | 0,1×", worst)
+        self.assertNotIn("Pie 3", text)
+        self.assertIn("Lo normal suyo: 50% se va en los 3 primeros segundos (mide el gancho), 10,0 s vistos", text)
+
+    def test_fetch_reads_reels_without_leaking_the_token(self):
+        token, calls = "SECRETO", []
+
+        def get(url, params, timeout, headers):
+            calls.append((url, params))
+            self.assertEqual(headers["Authorization"], "Bearer SECRETO")
+            self.assertNotIn(token, url + str(params))
+            path = url.removeprefix(instagram.API + "/")
+            media = {"caption": "#hola\nLa pecera #casino", "timestamp": "2026-01-02T03:04:05+0000", "permalink": "https://i/1"}
+            if path == "me/assigned_instagram_accounts":
+                data = {"data": [{"id": "77", "username": "u"}]}
+            elif path == "77/media" and "after" not in params:
+                data = {"data": [{"id": "1", "media_product_type": "REELS", **media}, {"id": "2", "media_product_type": "FEED"}],
+                        "paging": {"cursors": {"after": "X"}, "next": f"https://x?access_token={token}"}}
+            elif path == "77/media":
+                data = {"data": [{"id": "3", "media_product_type": "REELS"}], "paging": {"cursors": {"after": "Y"}}}
+            elif path == "1/insights":
+                data = {"data": [{"name": "views", "values": [{"value": 9}]}, {"name": "shares", "values": []},
+                                 {"name": "ig_reels_avg_watch_time", "values": [{"value": 8349}]}]}
+            else:
+                r = mock.Mock(status_code=400)
+                r.json.return_value = {"error": {"code": 100, "message": f"no {token}"}}
+                return r
+            r = mock.Mock(status_code=200)
+            r.json.return_value = data
+            return r
+
+        with mock.patch.object(requests, "get", get):
+            reels = instagram.fetch(token)
+        self.assertEqual(reels, [{"reel": "1", "pie": "La pecera", "tema": "La pecera", "enlace": "https://i/1", "fecha": "2026-01-02",
+                                  "datos": {"vistas": 9, "segundos": 8.3}},
+                                 {"reel": "3", "pie": "", "tema": "", "enlace": "", "fecha": "", "datos": {}}])
+        for code, expected in ((190, "Genera otro"), (10, "manage_insights"), (4, "esperar"), (1, "error \\(1\\)")):
+            bad = mock.Mock(status_code=400)
+            bad.json.return_value = {"error": {"code": code, "message": f"Malformed {token}"}}
+            with mock.patch.object(requests, "get", return_value=bad):
+                self.assertRegex(g.check_key(g.INSTAGRAM, token), expected)
+                self.assertNotIn(token, g.check_key(g.INSTAGRAM, token))
+
+    def test_instagram_token_is_not_an_ai_key(self):
+        g.save_keys({g.INSTAGRAM: "t"})
+        self.assertEqual((g.load_keys(), g.instagram_token()), ({}, "t"))
 
     def test_waits_for_the_minute_limit(self):
         g.ENV_FILE.write_text("GROQ_API_KEY=b\n", encoding="utf-8")
