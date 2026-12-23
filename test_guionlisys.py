@@ -272,11 +272,34 @@ class Tests(unittest.TestCase):
         text = self.script()["guion"]
         for change, expected in (({"guion": text + " Eran 11.500 teles."}, "cifras no están en el material, quítalas: 11500"),
                                  ({"guion": text.replace("mierda", "nada")}, "groserías"), ({"tono": "Ultra serio"}, "demasiadas groserías"),
+                                 ({"tono": "Serio"}, "deja 1 como mucho"), ({"guion": text + " Un chavo lo hizo."}, "cambie «chavo»"),
+                                 ({"tono": "Ultra serio", "guion": text + " Ya [gif de reacción: alguien triste]."}, "gifs de reacción"),
                                  ({"guion": text + " Cabe destacar eso."}, "«Cabe destacar»"), ({"guion": "Hola. " + text}, "empezar por el gancho"),
                                  ({"guion": text * 2}, "palabras habladas"), ({"pie": "Comenta SÍ\n#a #b #c"}, "Instagram lo castiga"),
                                  ({"pie": "Nada"}, "0 hashtags"), ({"pie": self.HOOK + "\n#a #b #c"}, "repite el gancho")):
             self.assertIn(expected, problems(**change))
         self.assertEqual(problems("vendieron 11,500 teles", guion=text + " Eran 11.500 teles."), "")
+
+    def test_brand_is_never_part_of_the_joke(self):
+        text = "Pagaron 11.500 dólares. ¿Sí o no? Y si lo van a extorsionar en internet, que sea con Inti Net [logo de Inti Net]. Link en bio. Mándeselo a... [sin imagen]"
+        for tone, count in (("Humor", 4), ("Serio", 4), ("Ultra serio", 1)):
+            allowed = guionista.signatures(tone)
+            self.assertEqual(len(allowed), count)
+            signed = guionista.sign(text, tone)
+            self.assertIn(signed, [f"Pagaron 11.500 dólares. ¿Sí o no? {s} [logo de Inti Net]. Mándeselo a... [sin imagen]" for s in allowed])
+            self.assertEqual(guionista.sign(signed, tone), signed)  # la que ya está aprobada no se toca
+        self.assertEqual(guionista.sign("Hola [logo de Inti Net]. Chao", "Humor"), "Hola [logo de Inti Net]. Chao")
+        g.HOME.joinpath("guion.md").write_text("## Firma de la marca\n\n- Mi firma: Inti Net.\n", encoding="utf-8")
+        self.assertIn("? Mi firma: Inti Net [logo", guionista.sign(text, "Humor"))
+
+    def test_chosen_tone_wins(self):
+        self.assertEqual(guionista.parse_script(json.dumps(self.script()), "Serio")["tono"], "Serio")
+        self.with_keys()
+        sent = []
+        with mock.patch.object(requests, "post", side_effect=lambda url, json=None, **_: sent.append(str(json)) or (
+                reply(content='{"sin_respaldo": []}') if "sin_respaldo" in str(json) else self.writer())):
+            self.assertEqual(guionista.write("Las teles", tone="Ultra serio")["tono"], "Ultra serio")
+        self.assertTrue(any("El tono ya está elegido: Ultra serio" in s for s in sent))
 
     def test_script_is_researched_fixed_and_saved_with_its_backing(self):
         self.with_keys()

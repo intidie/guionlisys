@@ -28,6 +28,9 @@ Crear uno tarda de medio minuto a dos, según lo cargadas que estén las IA grat
 3. **Revisa** con reglas fijas (duración, gancho, cifras que no están en las fuentes, frases de robot, hashtags, cebo que
    Instagram castiga) y con otra IA, que busca afirmaciones sin respaldo. Lo que falla se corrige hasta dos veces.
 
+Con **Tono de los guiones** eliges Humor, Serio o Ultra serio, los mismos de deiLafe. En Auto lo decide la IA según el tema. La marca solo
+se nombra con las frases de "Firma de la marca" de `guion.md`: si la IA escribe otra, el programa la cambia.
+
 En **Guiones** queda cada uno con sus fuentes, otros ganchos (con **Usar** cambias el del guion) y qué dicen tus números sobre reels parecidos. Eso es
 una pista sacada de lo que ya publicaste, no una garantía. Cuando lo publiques, Guionlisys sabrá con qué gancho lo grabaste y
 cuánta gente retuvo. Lo que no se pudo corregir sale como "Revisa": **lee el guion y sus

@@ -35,6 +35,7 @@ APIS = (("GEMINI_API_KEY", "Gemini", "La principal: texto e imágenes. Gratis, c
         (g.INSTAGRAM, "Instagram (opcional)", "Para leer cómo le fue a cada reel. Es el token de tu app de Meta; solo se lee.",
          "https://developers.facebook.com/apps/"))
 AUTOMATICO = "Elegir solo"
+AUTO = "Auto"  # el tono lo elige la IA
 FILAS = 20  # reels que se ven de una vez en Resultados: con más, tarda en abrir
 
 
@@ -159,9 +160,28 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.status = ctk.CTkLabel(side, text="", text_color=C["muted"], anchor="w", justify="left", wraplength=360)
         self.direct = ctk.CTkButton(side, text="Escribir el guion de esto", height=34, command=self.script_this, **PLAIN)
         self.direct.grid(row=5, column=0, sticky="ew", padx=14, pady=(0, 10))
-        self.status.grid(row=6, column=0, sticky="ew", padx=14, pady=(0, 12))
+        tones = ctk.CTkFrame(side, fg_color="transparent")
+        tones.grid(row=6, column=0, sticky="ew", padx=14, pady=(0, 10))
+        ctk.CTkLabel(tones, text="Tono de los guiones", font=(UI, 12), text_color=C["muted"], height=18).pack(anchor="w", pady=(0, 4))
+        self.tone = ctk.CTkSegmentedButton(tones, values=[AUTO, *guionista.TONOS], height=30, fg_color=C["raised"],
+                                           unselected_color=C["raised"], unselected_hover_color=C["hover"], selected_color=C["text"],
+                                           selected_hover_color="#ffffff", text_color=C["text"], command=self._set_tone)
+        self.tone.pack(fill="x")
+        saved = g.load_option("tono", "")
+        self._set_tone(saved if saved in guionista.TONOS else AUTO)
+        self.status.grid(row=7, column=0, sticky="ew", padx=14, pady=(0, 12))
         side.bind("<Configure>", lambda e: self.status.configure(
             wraplength=max(200, int(e.width / self._get_window_scaling()) - 36)))
+
+    def _set_tone(self, choice: str) -> None:
+        self.tone.set(choice)
+        for name, button in self.tone._buttons_dict.items():  # el elegido va en claro: su letra tiene que ser oscura
+            button.configure(text_color=C["accent_text"] if name == choice else C["text"])
+        if choice != (g.load_option("tono", "") or AUTO):
+            g.save_option("tono", "" if choice == AUTO else choice)
+
+    def chosen_tone(self) -> str:
+        return "" if self.tone.get() == AUTO else self.tone.get()
 
     # -------------------------------------------------------------- entrada
 
@@ -355,15 +375,16 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
     # -------------------------------------------------------------- guiones
 
     def script_idea(self, number: int, button: ctk.CTkButton) -> None:
-        idea, batch = self.batch["ideas"][number - 1], self.batch
-        self._write(lambda step: guionista.write(g.idea_card(batch, number), idea.get("enlace", ""), on_step=step), button, idea["titulo"])
+        idea, batch, tone = self.batch["ideas"][number - 1], self.batch, self.chosen_tone()
+        self._write(lambda step: guionista.write(g.idea_card(batch, number), idea.get("enlace", ""), on_step=step, tone=tone), button, idea["titulo"])
 
     def script_this(self) -> None:
         """El guion de lo que hay escrito o de la imagen, sin pasar por las ideas."""
         note = self.text.get("1.0", "end").strip()
         entry = {**self.image, "texto": note} if self.image else self._try(lambda: g.text_entry(note))
         if entry:
-            self._write(lambda step: guionista.write(entry["texto"], image=entry["imagen"], on_step=step), self.direct, "")
+            tone = self.chosen_tone()
+            self._write(lambda step: guionista.write(entry["texto"], image=entry["imagen"], on_step=step, tone=tone), self.direct, "")
 
     def _write(self, work: Callable[[Callable[[str], None]], Dict[str, Any]], button: ctk.CTkButton, title: str) -> None:
         if not g.has_ai():

@@ -115,8 +115,8 @@ Ejemplo completo. Copia la actitud y el ritmo, no las frases:
 > usted leyó completicos, ¿cierto? [gif de reacción: alguien haciéndose el loco] Pero lo raro no es eso. Es que
 > funcionó... poquitico. El efecto fue mínimo [gráfica del estudio de contagio emocional de Facebook]. ¿Entonces
 > tranquilos? Yo no. De este experimento sabemos porque ellos mismos lo contaron [foto de la sede de Facebook en Menlo
-> Park]. ¿Y los que no cuentan? [sin imagen] Dígame una cosa: ¿usted seguiría ahí si le avisaran, sí o no? Y si se va a
-> amargar en internet, que sea con Inti Net, link en bio [logo de Inti Net]. Mándeselo al que vive amargado en redes.
+> Park]. ¿Y los que no cuentan? [sin imagen] Dígame una cosa: ¿usted seguiría ahí si le avisaran, sí o no? Vístase
+> como piensa: Inti Net, link en bio [logo de Inti Net]. Mándeselo al que vive amargado en redes.
 > De pronto no es él. De pronto es que... [sin imagen]
 
 Funciona porque el gancho es absurdo y cierto, cada dato trae su pulla, admite que el efecto fue mínimo y lo usa de giro,
@@ -194,10 +194,12 @@ frase, y es la indicación más fuerte que recibe. Úsalas así:
 ## 9. Cierre Inti Net (corto)
 
 - En la última parte de cada idea, tras el remate: **una sola frase de máximo 12-15 palabras** (cuenta dentro de
-  las 200), como ocurrencia del parcero conectada al tema, nunca como anuncio serio. En un reel corto, un anuncio
-  largo hace que la gente deslice antes del final.
-- Un gatillo, rotando entre guiones: urgencia, prueba social, llamado a la acción ("link en bio", "en la página de
-  Inti Net"; no inventes URLs) o identidad.
+  las 200). En un reel corto, un anuncio largo hace que la gente deslice antes del final.
+- Inti Net es una marca de ropa y cuida su prestigio: su frase va aparte y **nunca forma parte del chiste**. Ni groserías, ni
+  burla, ni unirla al delito, la estafa o la desgracia que se contó (prohibido "si lo van a extorsionar, que sea con Inti Net").
+- Usa una de estas, rotando entre guiones: "Inti Net, ropa para los que no tragan entero, link en bio" / "Esto es Inti Net:
+  ropa para gente que piensa, link en bio" / "Si usted también se hace estas preguntas, lo suyo es Inti Net, link en bio" /
+  "Vístase como piensa: Inti Net, link en bio". En tono Ultra serio, solo "Esto es Inti Net".
 - Pon una pista `[sin imagen]` o `[logo de Inti Net]` en esa frase.
 
 ## 10. Título y pie de Instagram

@@ -21,16 +21,35 @@ menos el clickbait que no cumple y el "comenta SÍ" o "etiqueta a tres amigos". 
 4. **Re-gancho** a la mitad: "pero lo raro no es eso".
 5. **Remate**: el giro y una opinión incómoda que se pueda defender con lo ya contado.
 6. **Pregunta** concreta, de sí o no, o A o B, que de verdad divida.
-7. **Cierre**: una frase de máximo 12 palabras que meta a Inti Net como chiste sobre lo que se acaba de contar: "Y si lo van a
-   espiar en internet, que sea con Inti Net, link en bio". Nunca como anuncio ("es la mejor opción", "le ofrece"). La última frase
-   empalma con el gancho, para que el reel vuelva a empezar sin que se note.
+7. **Cierre**: una de las firmas de abajo, copiada tal cual. La última frase empalma con el gancho, para que el reel vuelva a empezar
+   sin que se note.
+
+## Firma de la marca
+
+Inti Net es una marca de ropa y cuida su prestigio. Su frase va aparte, después de la pregunta, y nunca forma parte del chiste: ni
+groserías, ni burla, ni unirla al delito, a la estafa o a la desgracia que se contó. Copia una de estas, sin cambiarle nada:
+
+- Inti Net, ropa para los que no tragan entero, link en bio
+- Esto es Inti Net: ropa para gente que piensa, link en bio
+- Si usted también se hace estas preguntas, lo suyo es Inti Net, link en bio
+- Vístase como piensa: Inti Net, link en bio
+- Ultra serio: Esto es Inti Net
+
+## Tonos
+
+- **Humor**: el parcero de la sección Voz, tal cual, con una o dos groserías.
+- **Serio**: el mismo parcero, pero hablando en serio porque el tema importa. Claro, directo y crítico. Una sola ironía fina, una grosería como
+  mucho y casi ningún gif. Pesan los datos y las consecuencias, no los chistes.
+- **Ultra serio**: como un buen documental. Sobrio y respetuoso: ni humor, ni ironía, ni groserías, ni gifs de reacción. La tensión la ponen
+  los hechos. Es el de tragedias, salud o suicidio. Sigue siendo hablado y sencillo, nunca un informe.
 
 ## Voz
 
 Un parcero colombiano contando un chisme en una tienda, con malicia. Trata de "usted". Frases de 4 a 12 palabras, como se habla.
+Los otros tonos quitan de aquí lo que dice su línea.
 
-- **Siempre** una o dos groserías, donde de verdad saldrían: "ni mierda", "hijueputa", "qué chimba", "la cagaron", "me jodí". Nunca "marica" ni
-  insultos a grupos de personas. En tragedias, salud o suicidio: ninguna, y el tono es "Ultra serio".
+- Las groserías, donde de verdad saldrían: "ni mierda", "hijueputa", "qué chimba", "la cagaron", "me jodí". Nunca "marica" ni
+  insultos a grupos de personas.
 - Ironía de una línea pegada al dato. La burla va contra empresas, instituciones y decisiones absurdas, nunca contra las víctimas.
 - Métele al que mira: "esos términos que usted leyó completicos, ¿cierto?".
 - Se cuenta con verbos de chisme: "los pillaron", "se hicieron los locos", "les cayó la multa", "se lo vendían al que pagara".
@@ -60,6 +79,6 @@ casino].` Que se encuentre buscándola en Google Imágenes. Empieza por el tipo:
 > el celular en la cama]. ¿Y les avisaron? Ni mierda [gif de reacción: alguien indignado]. Que eso ya estaba en los términos.
 > Esos que usted leyó completicos, ¿cierto? [gif de reacción: alguien haciéndose el loco] Pero lo raro no es eso. Es que
 > funcionó... poquitico [gráfica del estudio]. ¿Entonces tranquilos? Yo no. De este sabemos porque ellos mismos lo contaron [foto
-> de la sede de Facebook]. ¿Y los que no cuentan? [sin imagen] Dígame: ¿usted seguiría ahí si le avisaran, sí o no? Y si se va a
-> amargar en internet, que sea con Inti Net [logo de Inti Net]. Mándeselo al que vive amargado en redes. De pronto no es él. De
+> de la sede de Facebook]. ¿Y los que no cuentan? [sin imagen] Dígame: ¿usted seguiría ahí si le avisaran, sí o no? Vístase
+> como piensa: Inti Net, link en bio [logo de Inti Net]. Mándeselo al que vive amargado en redes. De pronto no es él. De
 > pronto es que... [sin imagen]
