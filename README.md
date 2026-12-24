@@ -59,9 +59,19 @@ Con **☆ Premiar** una idea se queda anclada arriba y las próximas búsquedas 
 
 ### Qué reel salió de cada guion
 
-Lo reconoce solo. Mientras haya guiones sin publicar, mira cada hora si subiste un reel, escucha lo que dice y lo compara con el guion, aunque le
+Lo reconoce solo. Mientras haya guiones sin publicar, mira cada 15 minutos si subiste un reel, escucha lo que dice y lo compara con el guion, aunque le
 cambies el pie. Para eso Groq pasa a texto el video ya publicado (gratis, con la misma clave). Sin clave de Groq se guía por el pie. Si se
 equivoca, sepáralo en **Resultados** y no lo vuelve a unir.
+
+### En vivo y patrones
+
+Con el programa abierto, los reels de los últimos 3 días se leen cada 15 minutos (los demás, cada 12 horas). El panel dice cuántas vistas suman por
+hora, si el gancho y la historia funcionan y, cuando haya con qué comparar, cómo va frente a otros a su misma edad. Un reel que ya va mejor que lo
+normal enseña desde el primer día; uno flojo espera una semana, porque aún puede subir.
+
+**Lo que hacen tus mejores reels** compara los extremos, propone patrones y los comprueba con todos los reels: la IA marca cuáles los cumplen sin ver
+los números, y la cuenta la hace el programa. Se repite solo cuando entra uno nuevo entre los mejores, y la IA lo lee antes de buscar ideas y de
+escribir.
 
 ### Avance y estrategias
 
@@ -106,7 +116,7 @@ En las ideas sacadas de tu texto o imagen, "De memoria de la IA" significa que e
 
 En **Resultados** está cada reel con un puntaje del 1 al 5. Hay dos formas de llenarlo:
 
-- **Con Instagram conectado**, solo. Lee tus últimos 60 reels al abrir el programa (cada 12 horas, o cada hora si hay guiones sin publicar) o cuando pulses el botón.
+- **Con Instagram conectado**, solo. Lee tus últimos 60 reels al abrir el programa (los nuevos, cada 15 minutos) o cuando pulses el botón.
 - **A mano**: aparece cada idea a la que le copies el prompt, y puedes añadir reels que ya tenías.
 
 El puntaje automático dice cuántas veces lo normal rindió el reel, comparado con la mediana de los tuyos: vistas (pesan el

@@ -8,6 +8,7 @@ import threading
 import time
 import tkinter as tk
 import webbrowser
+from datetime import datetime
 from pathlib import Path
 from tkinter import filedialog
 from typing import Any, Callable, Dict, List
@@ -22,6 +23,7 @@ import guionista
 import guionlisys as g
 import instagram
 import oido
+import patrones
 import premiadas
 import respaldo
 from estilo import C, PLAIN, PRIMARY, QUIET, UI, Window
@@ -99,7 +101,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.scripts: Scripts | None = None
         self.analysis: Analysis | None = None
         self.lessons: Lessons | None = None
-        self.syncing = self.labeling = False
+        self.syncing = self.labeling = self.studying = False
 
         self.grid_columnconfigure(0, weight=2, uniform="col")
         self.grid_columnconfigure(1, weight=3, uniform="col")
@@ -567,16 +569,29 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.background.start(lambda: analisis.label(results), done)
 
     def _watch(self) -> None:
-        """Mientras está abierto, mira cada tanto si hay reels nuevos: antes si hay guiones esperando el suyo."""
-        try:
-            if instagram.due(bool(oido.waiting(g.load_results()))):
-                self.sync()
-        except (g.GuionlisysError, OSError):
-            pass  # el archivo roto ya se avisa donde se usa
-        self.after(30 * 60 * 1000, self._watch)
+        """Mientras está abierto, lee los números de los reels nuevos cada 15 minutos y los de todos dos veces al día."""
+        if what := instagram.due():
+            self.sync(only_new=what == "nuevos")
+        self.after(5 * 60 * 1000, self._watch)
 
-    def sync(self) -> None:
-        """Lee los reels de Instagram en segundo plano y actualiza los puntajes."""
+    def study(self, asked: bool = False) -> None:
+        """Busca qué hacen los mejores reels. Solo, cuando entra uno nuevo entre los mejores."""
+        results = self._try(g.load_results)
+        if self.studying or results is None or not g.has_ai() or not (asked or patrones.due(results)):
+            return
+        self.studying = True
+        self.refresh_panel()
+
+        def done(_found: Dict[str, Any] | None, error: Exception | None) -> None:
+            self.studying = False
+            if error and asked:
+                self.say(str(error) if isinstance(error, g.GuionlisysError) else f"No pude comparar los reels: {type(error).__name__}", "err")
+            self.refresh_panel()
+
+        self.background.start(lambda: patrones.find(results), done)
+
+    def sync(self, only_new: bool = False) -> None:
+        """Lee los reels de Instagram en segundo plano y actualiza los puntajes. ``only_new``: los de los últimos días."""
         token = g.instagram_token()
         if not token:
             self.open_settings()
@@ -591,8 +606,11 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             try:
                 if error:
                     raise error
-                found = oido.store(reels)  # aquí y no en el otro hilo: la lista puede haber cambiado mientras tanto
+                found = oido.store(reels, only_new)  # aquí y no en el otro hilo: la lista puede haber cambiado mientras tanto
             except (g.GuionlisysError, OSError) as exc:
+                if isinstance(exc, instagram.Blocked):
+                    self._try(lambda: instagram.note(bloqueado=f"{datetime.now():%Y-%m-%dT%H:%M:%S}"))
+                    self.refresh_panel()
                 self._synced(str(exc), "err")
                 return
             except Exception as exc:  # noqa: BLE001 - una respuesta rara de Instagram no debe quedarse en silencio
@@ -607,11 +625,13 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                 self.scripts.refresh()
             if found:
                 self.say("Reconocí el reel de " + ", ".join(f"«{title}»" for title in found) + ". Ya cuenta con su guion.", "ok")
-            self._synced(f"Instagram: {len(reels)} reels leídos." if reels else "Tu cuenta no tiene reels todavía.", "ok")
+            if not only_new:
+                self._synced(f"Instagram: {len(reels)} reels leídos." if reels else "Tu cuenta no tiene reels todavía.", "ok")
             self.label_reels()
+            self.study()
 
         def read() -> List[Dict[str, Any]]:
-            reels = instagram.fetch(token)
+            reels = instagram.fetch(token, days=instagram.FRESCOS if only_new else 0)
             oido.listen(reels)
             return reels
 

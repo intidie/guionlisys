@@ -7,6 +7,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
@@ -21,6 +22,7 @@ import guionista
 import guionlisys as g
 import instagram
 import oido
+import patrones
 import premiadas
 import respaldo
 import terminal
@@ -144,7 +146,8 @@ class Tests(unittest.TestCase):
         points = {r["reel"]: r["puntos"] for r in results}
         # al 8, recién publicado, no se le castiga por llevar pocas vistas; al 9 ya se le premia
         self.assertEqual(points, {"1": 1, "2": 2, "3": 3, "4": 3, "5": 3, "6": 4, "7": 5, "8": 3, "9": 5})
-        self.assertNotIn("Pie 9", g.lessons(results))  # provisional: todavía no enseña
+        self.assertIn("Pie 9 | 5,0×", g.lessons(results))  # recién publicado y ya va mejor que nunca: enseña desde ya
+        self.assertNotIn("Pie 8", g.lessons(results))  # el otro es provisional
         next(r for r in results if r["reel"] == "1").update(puntos=5, manual=True)
         next(r for r in results if r["reel"] == "7")["oculto"] = True
         results = instagram.merge(results, reels)
@@ -212,9 +215,17 @@ class Tests(unittest.TestCase):
 
         with mock.patch.object(requests, "get", get):
             reels = instagram.fetch(token)
-        self.assertEqual(reels, [{"reel": "1", "pie": "La pecera", "tema": "La pecera", "enlace": "https://i/1", "video": "https://v/1", "fecha": "2026-01-02",
+        self.assertEqual(reels, [{"reel": "1", "pie": "La pecera", "tema": "La pecera", "enlace": "https://i/1", "video": "https://v/1", "hora": "2026-01-02T03:04:05+0000", "fecha": "2026-01-02",
                                   "datos": {"vistas": 9, "segundos": 8.3}},
-                                 {"reel": "3", "pie": "", "tema": "", "enlace": "", "video": "", "fecha": "", "datos": {}}])
+                                 {"reel": "3", "pie": "", "tema": "", "enlace": "", "video": "", "hora": "", "fecha": "", "datos": {}}])
+        calls.clear()
+        with mock.patch.object(requests, "get", get):
+            self.assertEqual(instagram.fetch(token, days=3), [])  # no hay nuevos: ni una consulta de números, y la cuenta ya se sabe
+        self.assertEqual([url.removeprefix(instagram.API + "/") for url, _p in calls], ["77/media"])
+        shut = mock.Mock(status_code=400)
+        shut.json.return_value = {"error": {"code": 200, "error_subcode": 5258005, "message": "API access blocked."}}
+        with mock.patch.object(requests, "get", return_value=shut), self.assertRaisesRegex(instagram.Blocked, "developers.facebook.com"):
+            instagram.fetch(token)
         for code, expected in ((190, "Genera otro"), (10, "manage_insights"), (4, "esperar"), (1, "error \\(1\\)")):
             bad = mock.Mock(status_code=400)
             bad.json.return_value = {"error": {"code": code, "message": f"Malformed {token}"}}
@@ -445,6 +456,56 @@ class Tests(unittest.TestCase):
         g.save_results(results)
         oido.forget("1")
         self.assertEqual(oido.store(reels), [])
+
+    def test_when_to_read_instagram(self):
+        def ago(**time):
+            return (datetime.now() - timedelta(**time)).isoformat()
+
+        self.assertEqual(instagram.due(), "")  # sin token
+        g.save_keys({g.INSTAGRAM: "t"})
+        self.assertEqual(instagram.due(), "todo")
+        for marks, expected in (({"actualizado": ago(minutes=5)}, ""), ({"actualizado": ago(minutes=20)}, "nuevos"), ({"rapido": ago(minutes=5)}, ""),
+                                ({"actualizado": ago(hours=13)}, "todo"), ({"bloqueado": ago(hours=1)}, ""), ({"bloqueado": ago(hours=4)}, "todo"),
+                                ({"bloqueado": "", "version": "0.1", "actualizado": ago(minutes=1)}, "todo")):
+            instagram.note(**{"version": g.__version__, **marks})
+            self.assertEqual(instagram.due(), expected, marks)
+        instagram.store([], only_new=True)
+        self.assertEqual((instagram.stamp()["bloqueado"], instagram.stamp()["version"]), ("", "0.1"))
+
+    def test_live_reels_are_read_in_words_and_against_the_same_age(self):
+        now = datetime.now(timezone.utc)
+        old = [self.reel(n, 1000, salto=50, segundos=10, compartidos=10, guardados=20) for n in range(10)]
+        hot = {**self.reel(50, 3000, fecha=f"{now:%Y-%m-%d}", salto=20, segundos=20, compartidos=50, guardados=250), "hora": f"{now - timedelta(hours=10):%Y-%m-%dT%H:%M:%S}+0000"}
+        instagram.store(old + [hot])
+        self.assertEqual(instagram.curves()["50"]["puntos"], [[10.0, 3000]])
+        curves = {str(n): {"publicado": "x", "puntos": [[9, 900], [11, 1100]]} for n in range(5)}
+        curves["50"] = {"publicado": "y", "puntos": [[9, 2500], [10, 3000]]}
+        g.write_json(instagram.curves_file(), curves)
+        row, = instagram.live(g.load_results())
+        self.assertEqual((row["vistas"], row["hora"], row["ritmo"]), (3000, 500, 3))
+        self.assertEqual([(line.split(":")[0], color) for line, color in row["lectura"]],
+                         [("Buen gancho", "ok"), ("La historia engancha", "ok"), ("Lo guardan y comparten mucho", "ok")])
+        self.assertIsNone(instagram.views_at([[1, 10], [20, 100]], 8))  # lecturas demasiado lejanas para saberlo
+
+    def test_patterns_are_checked_with_all_the_reels(self):
+        self.with_keys()
+        results = instagram.merge([], [self.reel(f"1{n:02}", 4000 if n < 8 else 1000, pie=f"Reel {n:02} de prueba", salto=30 if n < 8 else 60) for n in range(20)])
+        order = sorted(results, key=lambda r: r["reel"][::-1])
+        good = [n for n, r in enumerate(order, 1) if int(r["reel"]) < 108]
+        pattern = {"patron": "Acusa", "prueba": "¿Acusa?", "regla": "Acusa de frente"}
+        answers = [reply(content=json.dumps({"patrones": [pattern, {**pattern, "patron": "Mentira"}, {**pattern, "patron": "Raro"}]})),
+                   reply(content=json.dumps({"P1": good, "P2": [n for n in range(1, 21) if n not in good], "P3": [1]}))]
+        self.assertTrue(patrones.due(results))
+        with mock.patch.object(requests, "post", side_effect=answers) as post:
+            found = patrones.find(results)["patrones"]
+        self.assertEqual([(p["patron"], p["claro"], p["si"], p["no"]) for p in found], [("Acusa", True, 8, 12)])  # los que no se sostienen, fuera
+        self.assertNotIn("lo normal", post.call_args.kwargs["json"]["messages"][0]["content"])  # al marcar no ve los números
+        self.assertFalse(patrones.due(results))
+        self.assertIn("- Acusa de frente (los que lo hacen rinden", g.system_prompt())
+        patrones.patterns_file().write_text("{", encoding="utf-8")
+        self.assertEqual(patrones.prompt(), "")
+        with self.assertRaisesRegex(g.GuionlisysError, "Hacen falta 16"):
+            patrones.find(results[:5])
 
     def test_reel_that_cannot_be_heard(self):
         for status, kept in ((429, None), (500, None), (400, ""), (413, "")):

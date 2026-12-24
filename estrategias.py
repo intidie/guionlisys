@@ -6,10 +6,9 @@ porque de un mes a otro cambia todo a la vez.
 from __future__ import annotations
 
 import json
-import random
 from math import log2
 from pathlib import Path
-from statistics import mean, median
+from statistics import median
 from typing import Any, Dict, List, Tuple
 
 import analisis
@@ -124,10 +123,7 @@ def outcome(results: List[Dict[str, Any]], name: str) -> Dict[str, Any]:
     a, b = (s.pop("logs") for s in sides)
     found = {"con": sides[0], "sin": sides[1], "faltan": max(0, MINIMO - min(len(a), len(b))), "veces": None, "claro": False}
     if not found["faltan"]:
-        dice = random.Random(7)
-        gaps = sorted(mean(dice.choices(a, k=len(a))) - mean(dice.choices(b, k=len(b))) for _ in range(analisis.VECES))
-        cut = int(analisis.VECES * (1 - SEGURO) / 2)
-        found.update(veces=2 ** (mean(a) - mean(b)), claro=gaps[cut] > 0 or gaps[-cut - 1] < 0)
+        found["veces"], found["claro"] = analisis.contrast(a, b, SEGURO)
     return found
 
 

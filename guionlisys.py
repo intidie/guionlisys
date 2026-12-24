@@ -17,7 +17,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List
 
-__version__ = "1.9.0"
+__version__ = "1.10.0"
 
 #: Lo que viene con el programa (dentro del .exe, PyInstaller lo deja en _MEIPASS).
 BASE = Path(getattr(sys, "_MEIPASS", None) or Path(__file__).resolve().parent)
@@ -336,7 +336,7 @@ def lessons(results: List[Dict[str, Any]], short: bool = False) -> str:
     import instagram
 
     usual, causes = instagram.normal(results), instagram.diagnose(results)
-    rated = [r for r in results if r["puntos"] and not r["oculto"] and (r["manual"] or not instagram.recent(r))]
+    rated = [r for r in results if r["puntos"] and not r["oculto"] and (r["manual"] or instagram.teaches(r, usual))]
 
     def section(title: str, points: int, limit: int) -> str:
         # sorted respeta el orden de los empates, así que entre iguales van primero los más nuevos
@@ -382,9 +382,10 @@ def lessons(results: List[Dict[str, Any]], short: bool = False) -> str:
 
 
 def system_prompt() -> str:
+    import patrones
     import premiadas
 
-    return "\n\n".join(filter(None, (criterion(), premiadas.prompt(), lessons(load_results()), FORMATO)))
+    return "\n\n".join(filter(None, (criterion(), premiadas.prompt(), patrones.prompt(), lessons(load_results()), FORMATO)))
 
 
 def build_messages(entry: Dict[str, str], count: int, avoid: List[str]) -> List[Dict[str, Any]]:

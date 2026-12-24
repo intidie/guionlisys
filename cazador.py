@@ -14,6 +14,7 @@ from typing import Any, Callable, Dict, List
 from urllib.parse import quote, urlsplit
 
 import guionlisys as g
+import patrones
 import premiadas
 
 HN = "https://hn.algolia.com/api/v1/search"
@@ -310,7 +311,7 @@ def choose(items: List[Dict[str, str]], count: int, on_step: Callable[[str], Non
            + (("Ya se usaron, no los propongas: " + "; ".join(used) + "\n") if (used := [u.rpartition("/")[2].replace("_", " ") for u in load_seen()[-60:]
                                                                                     if "wikipedia.org" in u]) else "")
            + 'Responde solo con JSON: {"elegidos": [números], "propuestos": [{"veta": "...", "articulo": "...", "busca": "..."}]}')
-    system = "\n\n".join(filter(None, (g.criterion(), premiadas.prompt(), g.lessons(g.load_results()))))
+    system = "\n\n".join(filter(None, (g.criterion(), premiadas.prompt(), patrones.prompt(), g.lessons(g.load_results()))))
 
     def parse(raw: str) -> List[Dict[str, str]]:
         data = json.loads(raw[raw.find("{"):raw.rfind("}") + 1])

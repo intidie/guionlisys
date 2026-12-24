@@ -20,7 +20,9 @@ REELS = 60    # los más nuevos: lo que funcionaba hace años ya no enseña much
 DIAS = 7      # antes de una semana, un reel todavía está sumando vistas
 MINIMO = 5    # con menos reels no hay un «como siempre» con el que comparar
 CADA = timedelta(hours=12)
-PRONTO = timedelta(hours=1)  # si hay guiones escritos esperando su reel
+RAPIDO = timedelta(minutes=15)  # los de los últimos días: son pocas consultas
+CASTIGO = timedelta(hours=3)    # si Meta bloquea la app, insistir lo alarga
+FRESCOS = 3                     # días que un reel se sigue de cerca
 #: métrica de Instagram -> nombre en Resultados. Las dos últimas son nuevas y Meta podría quitarlas.
 METRICAS = {"views": "vistas", "likes": "me_gusta", "comments": "comentarios", "saved": "guardados",
             "shares": "compartidos", "ig_reels_avg_watch_time": "segundos", "reels_skip_rate": "salto"}
@@ -38,7 +40,14 @@ class ApiError(g.GuionlisysError):
         super().__init__(message)
 
 
+class Blocked(ApiError):
+    """Meta cerró el acceso de la app entera: ningún token sirve hasta que el dueño lo arregle en el panel."""
+
+
 def explain(code: int, status: int, message: str = "") -> str:
+    if "access blocked" in message.lower():
+        return ("Meta bloqueó tu app: no es el token. Entra a developers.facebook.com con tu Facebook, confirma la cuenta o atiende el aviso que salga, "
+                "y vuelve a leer. Tus datos guardados siguen aquí.")
     if code == 190:
         return "Instagram no acepta el token: está mal copiado o ya no vale. Genera otro en Meta y pégalo en Ajustes."
     if code == 10 or 200 <= code < 300:
@@ -70,7 +79,8 @@ def call(path: str, token: str, **params: Any) -> Dict[str, Any]:
     if reply.status_code != 200 or "error" in data:
         error = data.get("error") or {}
         code = int(error.get("code") or 0)
-        raise ApiError(code, explain(code, reply.status_code, str(error.get("message") or "").replace(token, "…")))
+        message = explain(code, reply.status_code, str(error.get("message") or "").replace(token, "…"))
+        raise (Blocked if message.startswith("Meta bloqueó") else ApiError)(code, message)
     return data
 
 
@@ -104,13 +114,16 @@ def insights(reel: str, token: str) -> Dict[str, float]:
     return found
 
 
-def fetch(token: str, count: int = REELS) -> List[Dict[str, Any]]:
-    """Los últimos reels, del más nuevo al más viejo, con sus números."""
-    user = account(token)["id"]
+def fetch(token: str, count: int = REELS, days: int = 0) -> List[Dict[str, Any]]:
+    """Los últimos reels, del más nuevo al más viejo, con sus números. Con ``days``, solo los de esos días: cuesta muy pocas consultas."""
+    user = str(stamp().get("cuenta") or "") if days else ""
+    if not user:
+        user = account(token)["id"]
+        note(cuenta=user)
     reels: List[Dict[str, Any]] = []
     after: Dict[str, str] = {}
-    for _ in range(6):  # las fotos también cuentan en cada página
-        page = call(f"{user}/media", token, limit=50, **after,
+    for _ in range(1 if days else 6):  # las fotos también cuentan en cada página
+        page = call(f"{user}/media", token, limit=20 if days else 50, **after,
                     fields="id,caption,media_type,media_product_type,media_url,permalink,timestamp")
         reels += [m for m in page.get("data") or [] if m.get("media_product_type") == "REELS"]
         paging = page.get("paging") or {}
@@ -118,12 +131,15 @@ def fetch(token: str, count: int = REELS) -> List[Dict[str, Any]]:
         if len(reels) >= count or not cursor or not paging.get("next"):
             break
         after = {"after": cursor}
+    if days:
+        since = f"{datetime.now(timezone.utc) - timedelta(days=days):%Y-%m-%dT%H:%M}"
+        reels = [m for m in reels if str(m.get("timestamp") or "") >= since]
     reels = reels[:count]
     with ThreadPoolExecutor(6) as pool:
         numbers = list(pool.map(lambda m: insights(m["id"], token), reels))
     return [{"reel": str(m["id"]), "pie": title_of(m.get("caption") or ""), "tema": topic_of(m.get("caption") or ""),
              "enlace": str(m.get("permalink") or ""), "video": str(m.get("media_url") or ""),  # la del video caduca: no se guarda
-             "fecha": str(m.get("timestamp") or "")[:10], "datos": n} for m, n in zip(reels, numbers)]
+             "hora": str(m.get("timestamp") or ""), "fecha": str(m.get("timestamp") or "")[:10], "datos": n} for m, n in zip(reels, numbers)]
 
 
 def check(token: str) -> str:
@@ -233,6 +249,15 @@ def recent(item: Dict[str, Any], today: str = "") -> bool:
     """Si todavía está sumando vistas: su puntaje es provisional y la IA no aprende de él."""
     limit = (datetime.fromisoformat(today) if today else datetime.now(timezone.utc)) - timedelta(days=DIAS)
     return bool(item["reel"]) and item["fecha"] > f"{limit:%Y-%m-%d}"
+
+
+def teaches(item: Dict[str, Any], usual: Dict[str, float]) -> bool:
+    """Si ya se puede aprender de él. Los de esta semana, solo si ya van mejor que lo normal: las vistas suben, no bajan."""
+    if item["oculto"]:
+        return False
+    if not recent(item):
+        return True
+    return item["datos"].get("vistas", 0) >= 0.35 * usual.get("vistas", float("inf")) and (strength(item, usual) or 0) >= ESCALONES[2]
 
 
 def normal(results: List[Dict[str, Any]]) -> Dict[str, float]:
@@ -351,22 +376,119 @@ def stamp_file():
     return g.DATA / "instagram.json"
 
 
-def last_time() -> datetime | None:
-    """Cuándo se leyó por última vez con esta versión (otra pudo puntuar distinto)."""
+def stamp() -> Dict[str, Any]:
     try:
-        stamp = json.loads(stamp_file().read_text(encoding="utf-8"))
-        return datetime.fromisoformat(stamp["actualizado"]) if stamp.get("version") == g.__version__ else None
-    except (OSError, ValueError, KeyError, TypeError):
-        return None
+        data = json.loads(stamp_file().read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
 
 
-def due(soon: bool = False) -> bool:
-    last = last_time()
-    return bool(g.instagram_token()) and (last is None or datetime.now() - last > (PRONTO if soon else CADA))
+def note(**values: Any) -> None:
+    g.write_json(stamp_file(), {**stamp(), **values})
 
 
-def store(reels: List[Dict[str, Any]]) -> None:
+def since(name: str) -> timedelta:
+    """Cuánto hace de esa marca. Si no existe, una eternidad."""
+    try:
+        return datetime.now() - datetime.fromisoformat(stamp()[name])
+    except (ValueError, KeyError, TypeError):
+        return timedelta.max
+
+
+def last_time() -> datetime | None:
+    """Cuándo se leyeron los números por última vez, todos o solo los nuevos."""
+    ago = min(since("actualizado"), since("rapido"))
+    return None if ago == timedelta.max else datetime.now() - ago
+
+
+def due() -> str:
+    """Qué toca leer: "todo", "nuevos" (los de los últimos días) o ""."""
+    if not g.instagram_token() or since("bloqueado") < CASTIGO:
+        return ""
+    if stamp().get("version") != g.__version__ or since("actualizado") > CADA:  # otra versión pudo puntuar distinto
+        return "todo"
+    return "nuevos" if min(since("rapido"), since("actualizado")) > RAPIDO else ""
+
+
+def store(reels: List[Dict[str, Any]], only_new: bool = False) -> None:
     """Guarda lo leído. Va aparte de ``fetch`` porque no debe pisar lo que el usuario edita mientras se descarga."""
     g.save_results(merge(g.load_results(), reels))
-    stamp_file().write_text(json.dumps({"actualizado": datetime.now().isoformat(timespec="seconds"),
-                                        "version": g.__version__}), encoding="utf-8")
+    now = datetime.now().isoformat(timespec="seconds")
+    note(bloqueado="", **({"rapido": now} if only_new else {"actualizado": now, "version": g.__version__}))
+    follow(reels)
+
+
+# ---------------------------------------------------------------- en vivo
+
+def curves_file():
+    return g.DATA / "curvas.json"
+
+
+def curves() -> Dict[str, Dict[str, Any]]:
+    """Cómo fueron subiendo las vistas de cada reel: {reel: {"publicado", "puntos": [[horas desde que salió, vistas]]}}."""
+    try:
+        data = json.loads(curves_file().read_text(encoding="utf-8"))
+        return {k: v for k, v in data.items() if v["puntos"]}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return {}
+
+
+def follow(reels: List[Dict[str, Any]]) -> None:
+    """Apunta las vistas de los reels de esta semana, para saber a qué ritmo van."""
+    known = curves()
+    for reel in reels:
+        try:
+            age = (datetime.now(timezone.utc) - datetime.fromisoformat(reel["hora"].replace("+0000", "+00:00"))).total_seconds() / 3600
+        except (KeyError, ValueError, TypeError):
+            continue
+        if 0 <= age <= 24 * DIAS and reel["datos"].get("vistas"):
+            known.setdefault(reel["reel"], {"publicado": reel["hora"], "puntos": []})["puntos"].append([round(age, 2), reel["datos"]["vistas"]])
+    if known:
+        g.write_json(curves_file(), known)
+
+
+def views_at(points: List[List[float]], age: float) -> float | None:
+    """Las vistas a esa edad, entre las dos lecturas más cercanas. None si no se leyó por esas horas."""
+    before = [p for p in points if p[0] <= age]
+    after = [p for p in points if p[0] >= age]
+    if not before or not after or after[0][0] - before[-1][0] > max(3, age / 3):
+        return None
+    (a, x), (b, y) = before[-1], after[0]
+    return x if a == b else x + (y - x) * (age - a) / (b - a)
+
+
+def live(results: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Los reels de los últimos días: vistas, cuánto suben por hora, cómo van frente a otros a su misma edad y qué dicen sus números."""
+    usual, known = normal(results), curves()
+    limit = f"{datetime.now(timezone.utc) - timedelta(days=FRESCOS):%Y-%m-%d}"
+    rows = []
+    for item in sorted((r for r in results if r["reel"] and not r["oculto"] and r["fecha"] >= limit and r["datos"].get("vistas")),
+                       key=lambda r: known.get(r["reel"], {}).get("publicado", r["fecha"]), reverse=True):
+        points = known.get(item["reel"], {}).get("puntos", [])
+        row = {"titulo": item["gancho"] or item["titulo"], "vistas": item["datos"]["vistas"], "hora": None, "ritmo": None, "lectura": reading(item, usual)}
+        if points:
+            age, views = points[-1]
+            if earlier := [p for p in points if age - p[0] >= 0.4]:
+                row["hora"] = max(0, (views - earlier[-1][1]) / (age - earlier[-1][0]))
+            others = [v for reel, c in known.items() if reel != item["reel"] and (v := views_at(c["puntos"], age))]
+            if len(others) >= MINIMO:
+                row["ritmo"] = views / median(others)
+        rows.append(row)
+    return rows
+
+
+def reading(item: Dict[str, Any], usual: Dict[str, float]) -> List[tuple]:
+    """Lo que dicen los números de un reel, en palabras: [(frase, "ok" o "err")]. Estas medidas no necesitan una semana para verse."""
+    own, found = measures(item["datos"]), []
+    if "retenidos" in own and "retenidos" in usual and abs(own["retenidos"] / usual["retenidos"] - 1) >= 0.1:
+        good = own["retenidos"] > usual["retenidos"]
+        found.append((f"{'Buen' if good else 'Mal'} gancho: se va el {100 - own['retenidos']:.0f}%, y lo normal es {100 - usual['retenidos']:.0f}%", "ok" if good else "err"))
+    story = parts(item, usual).get("historia")
+    if story and abs(story - 1) >= 0.15:
+        found.append((f"La historia {'engancha' if story > 1 else 'se cae'}: descontando el gancho, ven {number(story * usual['segundos'], 'segundos')} s, y lo normal es "
+                      f"{number(usual['segundos'], 'segundos')} s", "ok" if story > 1 else "err"))
+    if own.get("pasados") is not None and usual.get("pasados") and not 0.6 < (ratio := own["pasados"] / usual["pasados"]) < 1.5:
+        found.append((f"{'Lo guardan y comparten mucho' if ratio > 1 else 'Casi nadie lo guarda ni comparte'}: {number(100 * own['pasados'], 'pasados')}%, y lo "
+                      f"normal es {number(100 * usual['pasados'], 'pasados')}%", "ok" if ratio > 1 else "err"))
+    return found

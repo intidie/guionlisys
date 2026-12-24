@@ -10,6 +10,7 @@ import aprendizaje
 import estrategias
 import guionlisys as g
 import instagram
+import patrones
 from estilo import C, PLAIN, QUIET, UI, Cards
 
 #: (medida, qué es, cómo se escribe). En todas, más es mejor: «retenidos» se enseña al revés, como los que se van.
@@ -47,12 +48,59 @@ class Panel(ctk.CTkScrollableFrame, Cards):
         except g.GuionlisysError as exc:
             self.text(self, str(exc), "err")
             return
+        self._live(results)
         self._progress(results)
+        self._patterns(results)
         self._months(analisis.months(analisis.mature(results)))
         self._strategies(results, plans)
         self._learned(len(rules))
         self._wrap()
         self.after(20, lambda: self.winfo_exists() and self._parent_canvas.yview_moveto(place))
+
+    # -------------------------------------------------------------- en vivo
+
+    def _live(self, results: List[Dict[str, Any]]) -> None:
+        if not g.instagram_token():
+            return
+        rows, last = instagram.live(results), instagram.last_time()
+        blocked = instagram.stamp().get("bloqueado")
+        box = self._card("En vivo", f"Los reels de los últimos {instagram.FRESCOS} días. Se actualiza cada 15 minutos con el programa abierto"
+                                    + (f"; última lectura, {last:%d/%m a las %H:%M}." if last else "."))
+        if blocked:
+            self.text(box, instagram.explain(200, 400, "API access blocked."), "err", pady=(0, 6))
+        for n, row in enumerate(rows):
+            head = ctk.CTkFrame(box, fg_color="transparent")
+            head.pack(fill="x", padx=16, pady=(8 if n else 0, 0))
+            ctk.CTkLabel(head, text=f"{instagram.number(row['vistas'], 'vistas')}", font=(UI, 18, "bold"), text_color=C["text"], height=24).pack(side="left")
+            pace = [f"+{instagram.number(row['hora'], 'vistas')} por hora"] if row["hora"] is not None else []
+            if row["ritmo"]:
+                pace.append(f"{instagram.number(row['ritmo'], 'veces')}× lo que llevan otros a esta hora")
+            ctk.CTkLabel(head, text="vistas" + "".join(f" · {p}" for p in pace), font=(UI, 12), text_color=C["muted"], height=24).pack(side="left", padx=(6, 0))
+            self.text(box, row["titulo"], pady=0)
+            for line, color in row["lectura"]:
+                self.text(box, line, color, 12, pady=0)
+        if not rows:
+            self.text(box, "Todavía no hay reels de estos días.", "muted")
+        ctk.CTkButton(box, text="Leyendo…" if self.app.syncing else "Leer ahora", width=100, height=28, command=self.app.sync,
+                      state="disabled" if self.app.syncing else "normal", **PLAIN).pack(anchor="w", padx=16, pady=(8, 12))
+
+    # -------------------------------------------------------------- patrones
+
+    def _patterns(self, results: List[Dict[str, Any]]) -> None:
+        if len(patrones.ranked(results)) < patrones.MINIMO:
+            return
+        found = patrones.load()["patrones"]
+        box = self._card("Lo que hacen tus mejores reels", "Sale de comparar todos tus reels. La IA lo lee antes de buscar ideas y de escribir cada guion.")
+        for item in found:
+            self.text(box, item["patron"], bold=True, pady=(4, 0))
+            proof = f"Rinden {instagram.number(item['veces'], 'veces')}×: {item['si']} reels lo hacen y {item['no']} no."
+            self.text(box, proof + ("" if item["claro"] else " Todavía es una pista: podría ser casualidad."), "ok" if item["claro"] else "warn", 12, pady=0)
+            self.text(box, "Por ejemplo: " + " / ".join(f"«{e[:70]}»" for e in item["ejemplos"]), "faint", 12, pady=(0, 2))
+        if not found and not self.app.studying:
+            self.text(box, "Todavía no se ha hecho la comparación.", "muted")
+        ctk.CTkButton(box, text="Comparando…" if self.app.studying else "Comparar de nuevo" if found else "Comparar", width=130, height=28,
+                      state="disabled" if self.app.studying else "normal", command=lambda: self.app.study(asked=True), **PLAIN).pack(
+            anchor="w", padx=16, pady=(6, 12))
 
     # -------------------------------------------------------------- avance
 

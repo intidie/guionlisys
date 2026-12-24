@@ -67,10 +67,10 @@ def transcribe(video: str, key: str) -> str | None:
         return None
 
 
-def store(reels: List[Dict[str, Any]]) -> List[str]:
+def store(reels: List[Dict[str, Any]], only_new: bool = False) -> List[str]:
     """Guarda lo leído de Instagram. Devuelve los títulos de los guiones que acaban de encontrar su reel, por el pie o por la voz."""
     before = waiting(g.load_results())
-    instagram.store(reels)
+    instagram.store(reels, only_new)
     match()
     left = {r["gancho"] for r, _s in waiting(g.load_results())}
     return [r["titulo"] for r, _s in before if r["gancho"] not in left]

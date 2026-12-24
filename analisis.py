@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 import random
 from math import log2
-from statistics import median
+from statistics import mean, median
 from typing import Any, Callable, Dict, List
 
 import guionlisys as g
@@ -101,6 +101,14 @@ def margin(size: int, statistic: Callable[[List[int]], float], level: float) -> 
     values = sorted(statistic([dice.randrange(size) for _ in range(size)]) for _ in range(VECES))
     cut = int(VECES * (1 - level) / 2)
     return values[cut], values[-cut - 1]
+
+
+def contrast(a: List[float], b: List[float], level: float = 0.9) -> tuple:
+    """Dos grupos de reels, con su rendimiento en logaritmo: (cuántas veces rinde ``a`` frente a ``b``, si no parece casualidad)."""
+    dice = random.Random(7)
+    gaps = sorted(mean(dice.choices(a, k=len(a))) - mean(dice.choices(b, k=len(b))) for _ in range(VECES))
+    cut = int(VECES * (1 - level) / 2)
+    return 2 ** (mean(a) - mean(b)), gaps[cut] > 0 or gaps[-cut - 1] < 0
 
 
 def drivers(reels: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
