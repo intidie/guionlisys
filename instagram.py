@@ -20,6 +20,7 @@ REELS = 60    # los más nuevos: lo que funcionaba hace años ya no enseña much
 DIAS = 7      # antes de una semana, un reel todavía está sumando vistas
 MINIMO = 5    # con menos reels no hay un «como siempre» con el que comparar
 CADA = timedelta(hours=12)
+PRONTO = timedelta(hours=1)  # si hay guiones escritos esperando su reel
 #: métrica de Instagram -> nombre en Resultados. Las dos últimas son nuevas y Meta podría quitarlas.
 METRICAS = {"views": "vistas", "likes": "me_gusta", "comments": "comentarios", "saved": "guardados",
             "shares": "compartidos", "ig_reels_avg_watch_time": "segundos", "reels_skip_rate": "salto"}
@@ -110,7 +111,7 @@ def fetch(token: str, count: int = REELS) -> List[Dict[str, Any]]:
     after: Dict[str, str] = {}
     for _ in range(6):  # las fotos también cuentan en cada página
         page = call(f"{user}/media", token, limit=50, **after,
-                    fields="id,caption,media_type,media_product_type,permalink,timestamp")
+                    fields="id,caption,media_type,media_product_type,media_url,permalink,timestamp")
         reels += [m for m in page.get("data") or [] if m.get("media_product_type") == "REELS"]
         paging = page.get("paging") or {}
         cursor = (paging.get("cursors") or {}).get("after")
@@ -121,7 +122,7 @@ def fetch(token: str, count: int = REELS) -> List[Dict[str, Any]]:
     with ThreadPoolExecutor(6) as pool:
         numbers = list(pool.map(lambda m: insights(m["id"], token), reels))
     return [{"reel": str(m["id"]), "pie": title_of(m.get("caption") or ""), "tema": topic_of(m.get("caption") or ""),
-             "enlace": str(m.get("permalink") or ""),
+             "enlace": str(m.get("permalink") or ""), "video": str(m.get("media_url") or ""),  # la del video caduca: no se guarda
              "fecha": str(m.get("timestamp") or "")[:10], "datos": n} for m, n in zip(reels, numbers)]
 
 
@@ -359,9 +360,9 @@ def last_time() -> datetime | None:
         return None
 
 
-def due() -> bool:
+def due(soon: bool = False) -> bool:
     last = last_time()
-    return bool(g.instagram_token()) and (last is None or datetime.now() - last > CADA)
+    return bool(g.instagram_token()) and (last is None or datetime.now() - last > (PRONTO if soon else CADA))
 
 
 def store(reels: List[Dict[str, Any]]) -> None:

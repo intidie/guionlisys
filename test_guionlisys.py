@@ -20,6 +20,8 @@ import estrategias
 import guionista
 import guionlisys as g
 import instagram
+import oido
+import premiadas
 import respaldo
 import terminal
 
@@ -189,7 +191,7 @@ class Tests(unittest.TestCase):
             self.assertEqual(headers["Authorization"], "Bearer SECRETO")
             self.assertNotIn(token, url + str(params))
             path = url.removeprefix(instagram.API + "/")
-            media = {"caption": "#hola\nLa pecera #casino", "timestamp": "2026-01-02T03:04:05+0000", "permalink": "https://i/1"}
+            media = {"caption": "#hola\nLa pecera #casino", "timestamp": "2026-01-02T03:04:05+0000", "permalink": "https://i/1", "media_url": "https://v/1"}
             if path == "me/assigned_instagram_accounts":
                 data = {"data": [{"id": "77", "username": "u"}]}
             elif path == "77/media" and "after" not in params:
@@ -210,9 +212,9 @@ class Tests(unittest.TestCase):
 
         with mock.patch.object(requests, "get", get):
             reels = instagram.fetch(token)
-        self.assertEqual(reels, [{"reel": "1", "pie": "La pecera", "tema": "La pecera", "enlace": "https://i/1", "fecha": "2026-01-02",
+        self.assertEqual(reels, [{"reel": "1", "pie": "La pecera", "tema": "La pecera", "enlace": "https://i/1", "video": "https://v/1", "fecha": "2026-01-02",
                                   "datos": {"vistas": 9, "segundos": 8.3}},
-                                 {"reel": "3", "pie": "", "tema": "", "enlace": "", "fecha": "", "datos": {}}])
+                                 {"reel": "3", "pie": "", "tema": "", "enlace": "", "video": "", "fecha": "", "datos": {}}])
         for code, expected in ((190, "Genera otro"), (10, "manage_insights"), (4, "esperar"), (1, "error \\(1\\)")):
             bad = mock.Mock(status_code=400)
             bad.json.return_value = {"error": {"code": code, "message": f"Malformed {token}"}}
@@ -410,6 +412,68 @@ class Tests(unittest.TestCase):
             sent.clear()
             self.assertEqual((done["estrategia"], guionista.write("Otra")["estrategia"]), ("con: Guion corto", "sin: Guion corto"))
             self.assertFalse(any("Se está probando" in s for s in sent))
+
+    def test_reel_is_recognized_by_what_it_says(self):
+        self.with_keys()
+        talk = "Ticketmaster hackeó [foto de un hacker] a la competencia usando claves robadas por un antiguo empleado durante varios meses seguidos"
+        guionista.save([{"titulo": "Ticket", "gancho": "Ticketmaster hackeó", "guion": talk}, {"titulo": "Tele", "gancho": "Su tele", "guion": "Su televisor vendía todo lo que usted miraba"}])
+        for hook in ("Ticketmaster hackeó", "Su tele"):
+            g.add_result(f"R {hook}", hook, "", f"con: {hook}")
+        said = {"https://v/1": "Tiquetmaster jaqueó a la competencia usando claves robadas por un antiguo empleado durante varios meses", "https://v/2": "Hoy cociné arroz con pollo para toda la familia"}
+
+        def reel(n, fecha="2999-01-01"):
+            return {**self.reel(n, 100, fecha, f"Otro pie {n}"), "video": f"https://v/{n}"}
+
+        def hear(url, headers, files, timeout):
+            self.assertEqual((url, files["language"]), (oido.URL, (None, "es")))
+            r = mock.Mock(status_code=200)
+            r.json.return_value = {"text": said[files["url"][1]]}
+            return r
+
+        reels = [reel(1), reel(2), reel(3, "2020-01-01")]  # el tercero es anterior a los guiones: ni se oye
+        with mock.patch.object(requests, "post", side_effect=hear) as post:
+            oido.listen(reels)
+            self.assertEqual(oido.store(reels), ["R Ticketmaster hackeó"])
+            oido.listen(reels)
+            self.assertEqual(post.call_count, 2)  # cada reel se oye una vez
+        results = g.load_results()
+        self.assertEqual([(r["reel"], r["estrategia"]) for r in results if r["reel"] and r["gancho"]], [("1", "con: Ticketmaster hackeó")])
+        self.assertEqual(len(results), 4)
+        self.assertNotIn("https://v/", g.RESULTADOS.read_text(encoding="utf-8"))
+        item = next(r for r in results if r["reel"] == "1")
+        instagram.unlink(results, item)  # el usuario dice que no era ese
+        g.save_results(results)
+        oido.forget("1")
+        self.assertEqual(oido.store(reels), [])
+
+    def test_reel_that_cannot_be_heard(self):
+        for status, kept in ((429, None), (500, None), (400, ""), (413, "")):
+            with mock.patch.object(requests, "post", return_value=mock.Mock(status_code=status)):
+                self.assertEqual(oido.transcribe("https://v", "k"), kept)
+        with mock.patch.object(requests, "post", side_effect=requests.ConnectionError):
+            self.assertIsNone(oido.transcribe("https://v", "k"))
+        with mock.patch.object(requests, "post") as post:
+            oido.listen([])  # sin clave ni guiones pendientes
+            post.assert_not_called()
+
+    def test_prized_ideas_stay_and_teach(self):
+        idea, other = {**IDEA, "enlace": "https://x", "fuente": "F"}, {**IDEA, "titulo": "Otra", "gancho": "Otro gancho"}
+        batch = {"tipo": "imagen", "texto": "nota", "ruta": "C:/x.png", "ideas": [other, idea]}
+        self.assertNotIn("premió", g.system_prompt())
+        premiadas.award(batch, idea)
+        premiadas.award(batch, other)
+        premiadas.award(batch, idea)  # dos veces no la repite
+        rows = premiadas.load()
+        self.assertEqual([r["ideas"][0]["titulo"] for r in rows], ["La pecera", "Otra"])
+        self.assertIn("imagen adjunta", g.idea_card(rows[0], 1))  # el guion sabe de dónde salió
+        premiadas.unpin(idea)
+        self.assertEqual([r["anclada"] for r in premiadas.load()], [False, True])
+        self.assertIn("- La pecera | gancho: Hackearon un casino por la pecera", g.system_prompt())  # sigue enseñando
+        premiadas.remove(idea)
+        self.assertNotIn("La pecera |", g.system_prompt())
+        premiadas.prized_file().write_text("[{", encoding="utf-8")
+        with self.assertRaises(g.GuionlisysError):
+            premiadas.load()
 
     def test_brand_is_never_part_of_the_joke(self):
         text = "Pagaron 11.500 dólares. ¿Sí o no? Y si lo van a extorsionar en internet, que sea con Inti Net [logo de Inti Net]. Link en bio. Mándeselo a... [sin imagen]"

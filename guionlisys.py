@@ -17,7 +17,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List
 
-__version__ = "1.7.0"
+__version__ = "1.8.0"
 
 #: Lo que viene con el programa (dentro del .exe, PyInstaller lo deja en _MEIPASS).
 BASE = Path(getattr(sys, "_MEIPASS", None) or Path(__file__).resolve().parent)
@@ -380,7 +380,9 @@ def lessons(results: List[Dict[str, Any]], short: bool = False) -> str:
 
 
 def system_prompt() -> str:
-    return "\n\n".join(filter(None, (criterion(), lessons(load_results()), FORMATO)))
+    import premiadas
+
+    return "\n\n".join(filter(None, (criterion(), premiadas.prompt(), lessons(load_results()), FORMATO)))
 
 
 def build_messages(entry: Dict[str, str], count: int, avoid: List[str]) -> List[Dict[str, Any]]:

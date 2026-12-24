@@ -20,6 +20,8 @@ import analisis
 import guionista
 import guionlisys as g
 import instagram
+import oido
+import premiadas
 import respaldo
 from estilo import C, PLAIN, PRIMARY, QUIET, UI, Window
 from ventana_analisis import Analysis
@@ -89,6 +91,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.seen: List[str] = []
         self.batch: Dict[str, Any] | None = None
         self.labels: List[ctk.CTkLabel] = []
+        self.prized: List[Dict[str, Any]] = []
         self.settings: Settings | None = None
         self.results: Results | None = None
         self.scripts: Scripts | None = None
@@ -120,12 +123,11 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         try:
             self.show(g.load_last())
         except (g.GuionlisysError, ValueError, KeyError):
-            self._hint("Aquí salen las ideas.\n\nPulsa «Búscame temas», o dale algo que hayas visto.")
+            self.show({"ideas": []})
         self.show_tab(IDEAS if g.load_option("pestana", AVANCE) == IDEAS else AVANCE)
         if not g.has_ai():
             self.say("Para empezar, pon una clave en Ajustes.", "warn")
-        if instagram.due():  # así la IA aprende de lo último aunque no se abra Resultados
-            self.after(1500, self.sync)
+        self.after(1500, self._watch)
 
     # -------------------------------------------------------------- construcción
 
@@ -329,9 +331,10 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.go.configure(state="disabled", text="Pensando…")
         self.more.configure(state="disabled")
         self.entry, self.seen = entry, seen
+        avoid = seen + [t for row in self.prized if (t := row["ideas"][0]["titulo"]) not in seen]
 
         def work() -> Dict[str, Any]:
-            return g.save(entry, g.ask_ideas(entry, count, seen, lambda m: self.background.send(self.say, m)))
+            return g.save(entry, g.ask_ideas(entry, count, avoid, lambda m: self.background.send(self.say, m)))
 
         self.background.start(work, self._answered)
 
@@ -352,19 +355,36 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             child.destroy()
         self.labels = []
 
-    def _hint(self, message: str) -> None:
-        self._clear_list()
-        ctk.CTkLabel(self.list, text=message, text_color=C["faint"], font=(UI, 14)).pack(pady=120)
-
     def show(self, batch: Dict[str, Any]) -> None:
         self.batch = batch
-        self._clear_list()
-        for number, idea in enumerate(batch["ideas"], 1):
-            self._card(number, idea)
-        self._wrap()
+        self._fill()
         self.list._parent_canvas.yview_moveto(0)
 
-    def _card(self, number: int, idea: Dict[str, str]) -> None:
+    def _fill(self) -> None:
+        """Las ancladas arriba y debajo la última tanda, sin repetirlas."""
+        self._clear_list()
+        self.prized = self._try(premiadas.load) or []
+        pinned = [row for row in self.prized if row["anclada"]]
+        rest = [(n, idea) for n, idea in enumerate(self.batch["ideas"], 1) if not any(premiadas.same(row, idea) for row in pinned)]
+        for title, cards in (("Ancladas", [(row, 1, row["ideas"][0]) for row in pinned]), ("Últimas ideas", [(self.batch, n, i) for n, i in rest])):
+            if cards and pinned:
+                ctk.CTkLabel(self.list, text=title, font=(UI, 13, "bold"), text_color=C["muted"], height=20).pack(anchor="w", padx=4, pady=(0, 6))
+            for batch, number, idea in cards:
+                self._card(batch, number, idea)
+        if not pinned and not rest:
+            ctk.CTkLabel(self.list, text="Aquí salen las ideas.\n\nPulsa «Búscame temas», o dale algo que hayas visto.", text_color=C["faint"],
+                         font=(UI, 14)).pack(pady=120)
+        self._wrap()
+
+    def _prize(self, action: Callable[..., None], *args: Any, said: str) -> None:
+        """Premiar, desanclar o quitar el premio."""
+        if self._try(lambda: action(*args) or True):
+            self.say(said, "ok")
+            self.after(10, self._fill)  # después: no se puede destruir el botón que se está pulsando
+
+    def _card(self, batch: Dict[str, Any], number: int, idea: Dict[str, str]) -> None:
+        prize = next((row for row in self.prized if premiadas.same(row, idea)), None)
+        pinned = batch is prize
         card = ctk.CTkFrame(self.list, fg_color=C["surface"])
         card.pack(fill="x", pady=(0, 10), padx=(0, 6))
 
@@ -373,7 +393,23 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             label.pack(fill="x", padx=16, pady=(top, 3))
             self.labels.append(label)
 
-        line(f"{number}. {idea['titulo']}", "muted", (UI, 12), 10)
+        head = ctk.CTkFrame(card, fg_color="transparent")
+        head.pack(fill="x", padx=(16, 8), pady=(8, 0))
+        name = ctk.CTkLabel(head, text=idea["titulo"] if pinned else f"{number}. {idea['titulo']}", text_color=C["muted"], font=(UI, 12), justify="left",
+                            anchor="w", height=18)
+        name.pack(side="left", fill="x", expand=True)
+        name.margin = 180  # lo que ocupan los botones
+        self.labels.append(name)
+        if prize:
+            star, does = "★ Premiada", lambda: self._prize(premiadas.remove, idea, said="Premio quitado.")
+        else:
+            star, does = "☆ Premiar", lambda: self._prize(
+                premiadas.award, batch, idea, said="Premiada y anclada arriba. Las próximas ideas buscarán ese estilo.")
+        ctk.CTkButton(head, text=star, width=84, height=24, font=(UI, 12), command=does,
+                      **{**QUIET, "text_color": C["ok" if prize else "muted"]}).pack(side="right")
+        if pinned:
+            ctk.CTkButton(head, text="Desanclar", width=74, height=24, font=(UI, 12), **QUIET, command=lambda: self._prize(
+                premiadas.unpin, idea, said="Ya no está anclada, pero la IA sigue aprendiendo de ella.")).pack(side="right")
         line(idea["gancho"], font=(UI, 17, "bold"))
         line(idea["premisa"], top=2)
         for name, field in (("Técnico", "tecnico"), ("Giro", "giro"), ("Polémica", "polemica")):
@@ -394,35 +430,35 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             ctk.CTkLabel(foot, text="Sale de lo que pasaste" if known else "De memoria de la IA: puede estar mal",
                          text_color=C["ok" if known else "warn"], font=(UI, 12)).pack(side="left")
         make = ctk.CTkButton(foot, text="Crear guion", width=110, **PRIMARY)
-        make.configure(command=lambda: self.script_idea(number, make))
+        make.configure(command=lambda: self.script_idea(batch, number, make))
         make.pack(side="right")
         button = ctk.CTkButton(foot, text="Copiar prompt", width=110, **QUIET)
-        button.configure(command=lambda: self.copy_prompt(number, button))
+        button.configure(command=lambda: self.copy_prompt(batch, number, button))
         button.pack(side="right", padx=6)
 
     def _wrap(self, _event: Any = None) -> None:
         width = int(self.list._parent_canvas.winfo_width() / self._get_window_scaling()) - 50
         if width > 100:
             for label in self.labels:
-                label.configure(wraplength=width)
+                label.configure(wraplength=width - getattr(label, "margin", 0))
 
-    def copy_prompt(self, number: int, button: ctk.CTkButton) -> None:
+    def copy_prompt(self, batch: Dict[str, Any], number: int, button: ctk.CTkButton) -> None:
         self.clipboard_clear()
-        self.clipboard_append(g.skill_prompt(self.batch, number))
+        self.clipboard_append(g.skill_prompt(batch, number))
         self.update_idletasks()
         button.configure(text="Copiado")
         self.after(1600, lambda: button.winfo_exists() and button.configure(text="Copiar prompt"))
-        extra = f" Adjunta también la imagen: {self.batch['ruta']}" if self.batch["ruta"] else ""
+        extra = f" Adjunta también la imagen: {batch['ruta']}" if batch["ruta"] else ""
         self.say("Prompt copiado: pégalo en Claude." + extra + "\nCuando lo publiques, califícalo en Resultados.", "ok")
-        idea = self.batch["ideas"][number - 1]
+        idea = batch["ideas"][number - 1]
         self._try(lambda: g.add_result(idea["titulo"], idea["gancho"]))
         if self.results and self.results.winfo_exists():
             self.results.refresh()
 
     # -------------------------------------------------------------- guiones
 
-    def script_idea(self, number: int, button: ctk.CTkButton) -> None:
-        idea, batch, tone = self.batch["ideas"][number - 1], self.batch, self.chosen_tone()
+    def script_idea(self, batch: Dict[str, Any], number: int, button: ctk.CTkButton) -> None:
+        idea, tone = batch["ideas"][number - 1], self.chosen_tone()
         self._write(lambda step: guionista.write(g.idea_card(batch, number), idea.get("enlace", ""), on_step=step, tone=tone), button, idea["titulo"])
 
     def script_this(self) -> None:
@@ -507,6 +543,15 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
 
         self.background.start(lambda: analisis.label(results), done)
 
+    def _watch(self) -> None:
+        """Mientras está abierto, mira cada tanto si hay reels nuevos: antes si hay guiones esperando el suyo."""
+        try:
+            if instagram.due(bool(oido.waiting(g.load_results()))):
+                self.sync()
+        except (g.GuionlisysError, OSError):
+            pass  # el archivo roto ya se avisa donde se usa
+        self.after(30 * 60 * 1000, self._watch)
+
     def sync(self) -> None:
         """Lee los reels de Instagram en segundo plano y actualiza los puntajes."""
         token = g.instagram_token()
@@ -523,7 +568,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             try:
                 if error:
                     raise error
-                instagram.store(reels)  # aquí y no en el otro hilo: la lista puede haber cambiado mientras tanto
+                found = oido.store(reels)  # aquí y no en el otro hilo: la lista puede haber cambiado mientras tanto
             except (g.GuionlisysError, OSError) as exc:
                 self._synced(str(exc), "err")
                 return
@@ -535,10 +580,19 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             if self.analysis and self.analysis.winfo_exists():
                 self.analysis.refresh()
             self.refresh_panel()
+            if self.scripts and self.scripts.winfo_exists() and found:
+                self.scripts.refresh()
+            if found:
+                self.say("Reconocí el reel de " + ", ".join(f"«{title}»" for title in found) + ". Ya cuenta con su guion.", "ok")
             self._synced(f"Instagram: {len(reels)} reels leídos." if reels else "Tu cuenta no tiene reels todavía.", "ok")
             self.label_reels()
 
-        self.background.start(lambda: instagram.fetch(token), done)
+        def read() -> List[Dict[str, Any]]:
+            reels = instagram.fetch(token)
+            oido.listen(reels)
+            return reels
+
+        self.background.start(read, done)
 
     def _synced(self, message: str, kind: str) -> None:
         if self.results and self.results.winfo_exists():
@@ -718,7 +772,9 @@ class Results(Window):
         self._rescore()
 
     def separate(self, item: Dict[str, Any]) -> None:
+        reel = item["reel"]
         instagram.unlink(self.items, item)
+        self._change(lambda: oido.forget(reel) or True)
         self._rescore()
 
     def _rescore(self) -> None:

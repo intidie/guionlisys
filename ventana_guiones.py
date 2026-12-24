@@ -9,6 +9,7 @@ import customtkinter as ctk
 import aprendizaje
 import guionista
 import guionlisys as g
+import instagram
 from estilo import C, PLAIN, PRIMARY, QUIET, UI, Window
 
 FILAS = 6
@@ -52,6 +53,7 @@ class Scripts(Window):
         if scripts is None:
             return
         self.scripts = scripts
+        self.reels = {r["gancho"]: r for r in self._try(g.load_results) or [] if r["reel"] and r["gancho"]}
         if not scripts:
             ctk.CTkLabel(self.list, text="Aquí quedan tus guiones.\nPulsa «Crear guion» en cualquier idea.", text_color=C["faint"],
                          font=(UI, 14)).pack(pady=100)
@@ -70,6 +72,9 @@ class Scripts(Window):
         box.pack(fill="x", pady=(0, 12), padx=(8, 6))
         self.text(box, script["titulo"], size=16, bold=True, pady=(12, 0))
         self.text(box, f"{script['palabras']} palabras · ~{script['segundos']} s · tono {script['tono']} · {script['fecha']}", "faint", 12)
+        if reel := self.reels.get(script["gancho"]):
+            views = f" · {instagram.number(reel['datos']['vistas'], 'vistas')} vistas" if reel["datos"].get("vistas") else ""
+            self.text(box, f"Publicado el {reel['fecha']}{views}", "ok", 12)
         for warning in script["avisos"]:
             self.text(box, f"Revisa: {warning}", "warn", 12, pady=(2, 0))
         if script.get("estrategia", "").startswith("con: "):

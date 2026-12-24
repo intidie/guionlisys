@@ -53,6 +53,16 @@ No se entrena ningún modelo: antes de cada guion, la IA lee una libreta de lecc
 
 En **Guiones → Lo que ha aprendido** ves las reglas, añades y borras.
 
+### Ideas premiadas
+
+Con **☆ Premiar** una idea se queda anclada arriba y las próximas búsquedas traen más de ese estilo. **Desanclar** la baja sin olvidar el premio.
+
+### Qué reel salió de cada guion
+
+Lo reconoce solo. Mientras haya guiones sin publicar, mira cada hora si subiste un reel, escucha lo que dice y lo compara con el guion, aunque le
+cambies el pie. Para eso Groq pasa a texto el video ya publicado (gratis, con la misma clave). Sin clave de Groq se guía por el pie. Si se
+equivoca, sepáralo en **Resultados** y no lo vuelve a unir.
+
 ### Avance y estrategias
 
 El panel de la ventana principal compara tus últimos 10 reels con los 10 anteriores y dice qué parte falla más. Debajo pones una estrategia en
@@ -87,7 +97,7 @@ En las ideas sacadas de tu texto o imagen, "De memoria de la IA" significa que e
 
 En **Resultados** está cada reel con un puntaje del 1 al 5. Hay dos formas de llenarlo:
 
-- **Con Instagram conectado**, solo. Lee tus últimos 60 reels al abrir el programa (cada 12 horas) o cuando pulses el botón.
+- **Con Instagram conectado**, solo. Lee tus últimos 60 reels al abrir el programa (cada 12 horas, o cada hora si hay guiones sin publicar) o cuando pulses el botón.
 - **A mano**: aparece cada idea a la que le copies el prompt, y puedes añadir reels que ya tenías.
 
 El puntaje automático dice cuántas veces lo normal rindió el reel, comparado con la mediana de los tuyos: vistas (pesan el

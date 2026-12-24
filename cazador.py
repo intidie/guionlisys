@@ -12,6 +12,7 @@ from typing import Any, Callable, Dict, List
 from urllib.parse import urlsplit
 
 import guionlisys as g
+import premiadas
 
 HN = "https://hn.algolia.com/api/v1/search"
 #: Palabras que suelen ir en historias absurdas de verdad. Cada búsqueda usa unas pocas al azar.
@@ -195,7 +196,7 @@ def choose(items: List[Dict[str, str]], count: int, on_step: Callable[[str], Non
            "(alguien hizo algo y pasó algo), no una opinión, un lanzamiento, un tutorial ni política. Que sean de temas "
            "distintos entre sí y mezclen viejos y recientes.\n"
            'Responde solo con JSON: {"elegidos": [números]}')
-    system = "\n\n".join(filter(None, (g.criterion(), g.lessons(g.load_results()))))
+    system = "\n\n".join(filter(None, (g.criterion(), premiadas.prompt(), g.lessons(g.load_results()))))
 
     def parse(raw: str) -> List[Dict[str, str]]:
         numbers = [int(n) for n in json.loads(raw[raw.find("{"):raw.rfind("}") + 1])["elegidos"]]
