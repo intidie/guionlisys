@@ -1,8 +1,9 @@
-"""La ventana Guiones: los guiones creados, listos para copiar o abrir en deiLafe."""
+"""Las pantallas Guiones y Lo aprendido."""
 from __future__ import annotations
 
+import tkinter as tk
 import webbrowser
-from typing import Any, Callable, Dict
+from typing import Any, Dict, List
 
 import customtkinter as ctk
 
@@ -10,209 +11,179 @@ import aprendizaje
 import guionista
 import guionlisys as g
 import instagram
-from estilo import C, PLAIN, PRIMARY, QUIET, UI, Window
+from estilo import C, CHECK, FIELD, PRIMARY, QUIET, UI, Page, renew, scale
+from tabla import Table
 
-FILAS = 6
 
+class Scripts(Page):
+    """A la izquierda, la lista; a la derecha, el guion elegido."""
 
-class Scripts(Window):
-    def __init__(self, app: Any) -> None:
-        super().__init__(app, "Guiones", "820x740")
-        self.minsize(700, 420)
-        self.shown = FILAS
-        row = ctk.CTkFrame(self, fg_color="transparent")
-        row.pack(fill="x", padx=20, pady=(16, 6))
-        ctk.CTkLabel(row, text="Tus guiones", font=(UI, 15, "bold"), text_color=C["text"]).pack(side="left")
-        self.auto = ctk.CTkCheckBox(row, text="Abrir deiLafe al terminar un guion", text_color=C["text"], fg_color=C["text"],
-                                    hover_color="#ffffff", checkmark_color=C["accent_text"],
+    title, note, scroll = "Guiones", "Los guiones creados, listos para deiLafe.", False
+
+    def build(self) -> None:
+        self.auto = ctk.CTkCheckBox(self.actions, text="Abrir deiLafe al terminar", **CHECK,
                                     command=lambda: g.save_option("abrir_deilafe", bool(self.auto.get())))
         if g.load_option("abrir_deilafe", True):
             self.auto.select()
-        self.auto.pack(side="right")
-        ctk.CTkButton(row, text="Lo que ha aprendido", width=150, command=app.open_lessons, **PLAIN).pack(side="right", padx=(0, 16))
-        self.message = ctk.CTkLabel(self, text="", text_color=C["muted"], anchor="w", justify="left", wraplength=760, height=18)
-        self.message.pack(fill="x", padx=20)
-        self.list = ctk.CTkScrollableFrame(self, fg_color=C["bg"], scrollbar_button_color=C["line"])
-        self.list.pack(fill="both", expand=True, padx=(12, 8), pady=(0, 12))
-        self.refresh()
+        self.auto.pack()
+        self.body.grid_columnconfigure(0, weight=4, uniform="col")
+        self.body.grid_columnconfigure(1, weight=9, uniform="col")
+        self.body.grid_rowconfigure(0, weight=1)
+        self.list = Table(self.body, (("titulo", "Guion", 0, "w"), ("estado", "", 84, "e")), self.open)
+        self.list.grid(row=0, column=0, sticky="nsew", padx=(0, 10))
+        self.detail = ctk.CTkScrollableFrame(self.body, fg_color=C["bg"], scrollbar_button_color=C["line"], corner_radius=0)
+        self.detail.grid(row=0, column=1, sticky="nsew")
+        self.chosen = ""
 
-    def say(self, message: str, kind: str = "muted") -> None:
-        self.message.configure(text=message, text_color=C[kind])
-
-    def _try(self, action: Callable[[], Any]) -> Any:
-        try:
-            return action()
-        except (g.GuionlisysError, OSError) as exc:
-            self.say(str(exc), "err")
-            return None
-
-    def refresh(self) -> None:
-        for child in self.list.winfo_children():
-            child.destroy()
-        scripts = self._try(guionista.load)
-        if scripts is None:
+    def fill(self) -> None:
+        self.scripts = guionista.load()
+        self.reels = {r["gancho"]: r for r in g.load_results() if r["reel"] and r["gancho"]}
+        self.list.show([{"titulo": s["titulo"], "estado": self._state(s)[0], "color": self._state(s)[1]} for s in self.scripts])
+        if not self.scripts:
+            with renew(self.detail):
+                self.text(self.detail, "Aquí quedan tus guiones.\nPulsa «Crear guion» en cualquier idea.", "faint", 14, pady=80)
             return
-        self.scripts = scripts
-        self.reels = {r["gancho"]: r for r in self._try(g.load_results) or [] if r["reel"] and r["gancho"]}
-        if not scripts:
-            ctk.CTkLabel(self.list, text="Aquí quedan tus guiones.\nPulsa «Crear guion» en cualquier idea.", text_color=C["faint"],
-                         font=(UI, 14)).pack(pady=100)
-        for script in scripts[:self.shown]:
-            self._card(script)
-        if len(scripts) > self.shown:
-            ctk.CTkButton(self.list, text=f"Ver más ({len(scripts) - self.shown})", command=self._more, **QUIET).pack(pady=8)
-        self.list._parent_canvas.yview_moveto(0)
+        self.list.pick(next((n for n, s in enumerate(self.scripts) if s["fecha"] + s["titulo"] == self.chosen), 0))
 
-    def _more(self) -> None:
-        self.shown += FILAS
+    def _state(self, script: Dict[str, Any]) -> tuple:
+        reel = self.reels.get(script["gancho"])
+        if not reel:
+            return "por grabar", "text"
+        return (f"{instagram.number(reel['datos']['vistas'], 'vistas')} vistas" if reel["datos"].get("vistas") else "publicado"), "ok"
+
+    def newest(self) -> None:
+        """Abre el que se acaba de escribir."""
+        self.chosen = ""
         self.refresh()
 
-    def _card(self, script: Dict[str, Any]) -> None:
-        box = ctk.CTkFrame(self.list, fg_color=C["surface"])
-        box.pack(fill="x", pady=(0, 12), padx=(8, 6))
-        self.text(box, script["titulo"], size=16, bold=True, pady=(12, 0))
+    def open(self, number: int) -> None:
+        script = self.scripts[number]
+        self.chosen = script["fecha"] + script["titulo"]
+        with renew(self.detail, top=True):
+            self._script(script)
+
+    def _script(self, script: Dict[str, Any]) -> None:
+        box = ctk.CTkFrame(self.detail, fg_color=C["surface"], corner_radius=8)
+        box.pack(fill="x", padx=(0, 8), pady=(0, 12))
+        self.text(box, script["titulo"], size=17, bold=True, pady=(12, 0))
         self.text(box, f"{script['palabras']} palabras · ~{script['segundos']} s · tono {script['tono']} · {script['fecha']}", "faint", 12)
         if reel := self.reels.get(script["gancho"]):
-            views = f" · {instagram.number(reel['datos']['vistas'], 'vistas')} vistas" if reel["datos"].get("vistas") else ""
-            self.text(box, f"Publicado el {reel['fecha']}{views}", "ok", 12)
+            self.text(box, f"Publicado el {reel['fecha']} · {self._state(script)[0]}", "ok", 12)
         for warning in script["avisos"]:
             self.text(box, f"Revisa: {warning}", "warn", 12, pady=(2, 0))
         if script.get("estrategia", "").startswith("con: "):
             self.text(box, f"Prueba la estrategia «{script['estrategia'][5:]}»", "ok", 12, pady=(2, 0))
-        self._box(box, script["guion"], 200, 14)
-
-        foot = ctk.CTkFrame(box, fg_color="transparent")
-        foot.pack(fill="x", padx=16, pady=(0, 8))
-        ctk.CTkButton(foot, text="Abrir en deiLafe", width=140, command=lambda: self.deilafe(script), **PRIMARY).pack(side="left")
+        foot = self.row(box, pady=(10, 0))
+        self.button(foot, "Abrir en deiLafe", lambda: self.deilafe(script), PRIMARY, 140)
         for name, value in (("Copiar guion", script["guion"]), ("Copiar pie", script["pie"]), ("Copiar título", script["titulo"])):
-            button = ctk.CTkButton(foot, text=name, width=100, **PLAIN)
-            button.configure(command=lambda b=button, v=value, n=name: self.copy(b, n, v))
-            button.pack(side="left", padx=(8, 0))
-        ctk.CTkButton(foot, text="Borrar", width=60, command=lambda: self.remove(script), **QUIET).pack(side="right")
-
+            button = self.button(foot, name, lambda: None, padx=(8, 0))
+            button.configure(command=lambda b=button, v=value: self.copy(b, v))
+        self.link(foot, "Borrar", lambda: self.remove(script), side="right")
+        self._read(box, script["guion"], 15)
         if script["otros_ganchos"]:
-            self.text(box, "Otros ganchos para probar", "muted", 12, pady=(4, 0))
+            self.text(box, "Otros ganchos para probar", "muted", 12, pady=(4, 2))
             for hook in script["otros_ganchos"]:
-                line = ctk.CTkFrame(box, fg_color="transparent")
-                line.pack(fill="x", padx=16, pady=1)
-                ctk.CTkButton(line, text="Usar", width=50, height=24, command=lambda h=hook: self.use(script, h), **PLAIN).pack(side="left")
-                self.text(line, hook, side="left", padx=10, wrap=640)
-        line = ctk.CTkFrame(box, fg_color="transparent")
-        line.pack(fill="x", padx=16, pady=(10, 2))
-        dislike = ctk.CTkEntry(line, placeholder_text="¿Qué no te gustó? Escríbelo y no lo repite", height=30, fg_color=C["field"],
-                               border_color=C["line"], border_width=1, text_color=C["text"])
+                line = self.row(box, pady=1)
+                self.link(line, "Usar", lambda h=hook: self.use(script, h), "ok")
+                self.text(line, hook, side="left", padx=6, fill="x", expand=True)
+        line = self.row(box, pady=(10, 0))
+        dislike = ctk.CTkEntry(line, placeholder_text="¿Qué no te gustó? Escríbelo y no lo repite", height=30, **FIELD)
+        self.button(line, "Que aprenda", lambda: self.teach(dislike, script), side="right", padx=(8, 0))
         dislike.pack(side="left", fill="x", expand=True)
         dislike.bind("<Return>", lambda _e: self.teach(dislike, script))
-        ctk.CTkButton(line, text="Que aprenda", width=100, height=30, command=lambda: self.teach(dislike, script), **PLAIN).pack(
-            side="left", padx=(8, 0))
-        self.text(box, "Pie de Instagram", "muted", 12, pady=(8, 0))
-        self._box(box, script["pie"], 110, 13)
+        self.text(box, "Pie de Instagram", "muted", 12, pady=(12, 0))
+        self._read(box, script["pie"], 13)
         if script["respaldo"]:
             self.text(box, "Qué dicen tus números", "muted", 12)
             for line in script["respaldo"]:
                 self.text(box, f"•  {line}", pady=1)
-        links = ctk.CTkFrame(box, fg_color="transparent")
-        links.pack(fill="x", padx=8, pady=(6, 10))
+        links = self.row(box, padx=10, pady=(8, 12))
         for url in script["fuentes"]:
             if url.startswith(("https://", "http://")):
-                ctk.CTkButton(links, text=url.split("/")[2].removeprefix("www."), width=40, height=24,
-                              command=lambda u=url: webbrowser.open(u), **{**QUIET, "text_color": C["ok"]}).pack(side="left")
+                self.link(links, url.split("/")[2].removeprefix("www."), lambda u=url: webbrowser.open(u), "ok")
 
-    def _box(self, parent: Any, content: str, height: int, size: int) -> None:
-        box = ctk.CTkTextbox(parent, height=height, wrap="word", fg_color=C["field"], text_color=C["text"], font=(UI, size))
-        box.insert("1.0", content)
-        box.configure(state="disabled")
-        box.pack(fill="x", padx=16, pady=(6, 10))
+    def _read(self, parent: Any, content: str, size: int) -> None:
+        """Un texto entero a la vista, que se puede seleccionar."""
+        by = scale(parent)
+        area = tk.Text(parent, wrap="word", bg=C["field"], fg=C["text"], font=(UI, -round(size * by)), bd=0, highlightthickness=0, height=4, padx=round(12 * by),
+                       pady=round(10 * by), spacing2=round(3 * by), selectbackground=C["muted"], selectforeground=C["bg"], cursor="arrow")
+        area.insert("1.0", content)
+        area.configure(state="disabled")
+        area.pack(fill="x", padx=round(16 * by), pady=(round(8 * by), round(10 * by)))
 
-    def copy(self, button: ctk.CTkButton, name: str, value: str) -> None:
+        def grow(_event: Any = None) -> None:
+            lines = area.count("1.0", "end", "displaylines")
+            lines = lines[0] if isinstance(lines, tuple) else lines
+            if lines and lines != int(area.cget("height")):
+                area.configure(height=lines)
+
+        area.bind("<Configure>", grow)
+        # Sin esto, la rueda del mouse se queda en el texto y la página no baja.
+        area.bind("<MouseWheel>", lambda e: (self.detail._mouse_wheel_all(e), "break")[1])
+
+    def copy(self, button: ctk.CTkButton, value: str) -> None:
         self.clipboard_clear()
         self.clipboard_append(value)
         self.update_idletasks()
-        button.configure(text="Copiado")
-        self.after(1600, lambda: button.winfo_exists() and button.configure(text=name))
+        self.flash(button, "Copiado")
 
     def use(self, script: Dict[str, Any], hook: str) -> None:
-        self._try(lambda: guionista.use_hook(script, hook))
-        self.after(10, self.refresh)  # después: no se puede destruir el botón que se está pulsando
-        self.say("Gancho cambiado. Si ya tenías deiLafe abierto, vuelve a pulsar «Abrir en deiLafe».", "ok")
+        if self.guard(lambda: guionista.use_hook(script, hook) or True):
+            self.app.changed("Guiones", "Reels")
+            self.app.say("Gancho cambiado. Si ya tenías deiLafe abierto, vuelve a pulsar «Abrir en deiLafe».", "ok")
 
     def teach(self, entry: ctk.CTkEntry, script: Dict[str, Any]) -> None:
         text = entry.get()
-        if self._try(lambda: aprendizaje.add_rule(text, script["titulo"]) or True):
+        if self.guard(lambda: aprendizaje.add_rule(text, script["titulo"]) or True):
             entry.delete(0, "end")
-            self.say("Aprendido: lo tendrá en cuenta desde el próximo guion.", "ok")
-            self.app.lessons_changed()
+            self.app.say("Aprendido: lo tendrá en cuenta desde el próximo guion.", "ok")
+            self.app.changed("Lo aprendido", "Estrategias")
 
     def deilafe(self, script: Dict[str, Any]) -> None:
-        self.say("Abriendo deiLafe…")
-        self._try(lambda: guionista.open_deilafe(script))
+        self.app.say("Abriendo deiLafe…")
+        self.guard(lambda: guionista.open_deilafe(script))
 
     def remove(self, script: Dict[str, Any]) -> None:
-        self._try(lambda: guionista.save([s for s in guionista.load() if s != script]))
-        self.refresh()
+        self.guard(lambda: guionista.save([s for s in guionista.load() if s != script]))
+        self.app.changed("Guiones")
 
 
-class Lessons(Window):
+class Lessons(Page):
     """Las reglas que la IA lee antes de cada guion: se ven, se añaden y se borran."""
 
-    def __init__(self, app: Any) -> None:
-        super().__init__(app, "Lo que ha aprendido", "640x560")
-        self.minsize(520, 360)
-        ctk.CTkLabel(self, text="Lo que ha aprendido de ti", font=(UI, 15, "bold"), text_color=C["text"]).pack(anchor="w", padx=20, pady=(16, 0))
-        ctk.CTkLabel(self, text="Lo lee antes de escribir cada guion. Sale de lo que cambias en deiLafe y de lo que le dices que no te gustó.\n"
-                                "Si una regla está mal, bórrala.", text_color=C["muted"], justify="left").pack(anchor="w", padx=20)
-        row = ctk.CTkFrame(self, fg_color="transparent")
-        row.pack(fill="x", padx=20, pady=10)
-        self.new = ctk.CTkEntry(row, placeholder_text="Añade una regla: «no empieces con una pregunta»", height=32, fg_color=C["field"],
-                                border_color=C["line"], border_width=1, text_color=C["text"])
+    title, note = "Lo aprendido", "Lo lee antes de escribir cada guion. Sale de lo que cambias en deiLafe y de lo que le dices que no te gustó. Si una regla está mal, bórrala."
+
+    def fill(self) -> None:
+        row = self.row(self.body, padx=(0, 8), pady=(0, 10))
+        self.new = ctk.CTkEntry(row, placeholder_text="Añade una regla: «no empieces con una pregunta»", height=32, **FIELD)
+        self.button(row, "Añadir", self.add, width=80, height=32, side="right", padx=(8, 0))
         self.new.pack(side="left", fill="x", expand=True)
         self.new.bind("<Return>", lambda _e: self.add())
-        ctk.CTkButton(row, text="Añadir", width=80, height=32, command=self.add, **PLAIN).pack(side="left", padx=(8, 0))
-        self.message = ctk.CTkLabel(self, text="", text_color=C["muted"], anchor="w", height=18)
-        self.message.pack(fill="x", padx=20)
-        self.list = ctk.CTkScrollableFrame(self, fg_color=C["bg"], scrollbar_button_color=C["line"])
-        self.list.pack(fill="both", expand=True, padx=(12, 8), pady=(0, 12))
-        self.refresh()
+        rules: List[Dict[str, Any]] = aprendizaje.rules()
+        if not rules:
+            self.text(self.body, "Todavía nada. Corrige un guion en deiLafe o dile qué no te gustó.", "faint", 14, pady=60)
+        for rule in rules:
+            box = self.card()
+            line = self.row(box, pady=(10, 0))
+            self.link(line, "Borrar", lambda r=rule: self.change(lambda: aprendizaje.remove_rule(r["regla"])), side="right")
+            self.text(line, rule["regla"], side="left", fill="x", expand=True)
+            source = "Lo dijiste tú" if rule["fija"] else f"Lo corregiste {rule['veces']} {'vez' if rule['veces'] == 1 else 'veces'}"
+            self.text(box, source + (f" · {rule['de']}" if rule["de"] else ""), "faint", 12, pady=(0, 10))
+
+    def opened(self) -> None:
+        """Cada vez que se entra, mira si el usuario corrigió algo en deiLafe."""
         if g.has_ai():
-            self.message.configure(text="Mirando qué cambiaste en deiLafe…")
-            app.background.start(aprendizaje.learn_from_corrections, self._learned)
+            self.app.background.start(aprendizaje.learn_from_corrections, self._learned)
 
     def _learned(self, read: int | None, error: Exception | None) -> None:
-        if self.winfo_exists():
-            self.message.configure(text=str(error) if error else "", text_color=C["err"])
-            if read:
-                self.app.lessons_changed()
-
-    def refresh(self) -> None:
-        for child in self.list.winfo_children():
-            child.destroy()
-        try:
-            rules = aprendizaje.rules()
-        except g.GuionlisysError as exc:
-            self.message.configure(text=str(exc), text_color=C["err"])
-            return
-        if not rules:
-            ctk.CTkLabel(self.list, text="Todavía nada.\nCorrige un guion en deiLafe o dile qué no te gustó.", text_color=C["faint"],
-                         font=(UI, 14)).pack(pady=80)
-        for rule in rules:
-            box = ctk.CTkFrame(self.list, fg_color=C["surface"])
-            box.pack(fill="x", pady=(0, 8), padx=(8, 6))
-            ctk.CTkButton(box, text="Borrar", width=60, command=lambda r=rule: self.remove(r), **QUIET).pack(side="right", padx=8)
-            self.text(box, rule["regla"], wrap=460, pady=(10, 0))
-            source = "Lo dijiste tú" if rule["fija"] else f"Lo corregiste {rule['veces']} {'vez' if rule['veces'] == 1 else 'veces'}"
-            self.text(box, source + (f" · {rule['de']}" if rule["de"] else ""), "faint", 12, pady=(0, 10), wrap=460)
+        if error:
+            self.app.say(str(error), "err")
+        elif read:
+            self.app.changed("Lo aprendido", "Estrategias")
 
     def add(self) -> None:
-        self._change(lambda: aprendizaje.add_rule(self.new.get()))
-        self.new.delete(0, "end")
+        self.change(lambda: aprendizaje.add_rule(self.new.get()))
 
-    def remove(self, rule: Dict[str, Any]) -> None:
-        self._change(lambda: aprendizaje.remove_rule(rule["regla"]))
-
-    def _change(self, action: Callable[[], None]) -> None:
-        try:
-            action()
-            self.message.configure(text="")
-        except (g.GuionlisysError, OSError) as exc:
-            self.message.configure(text=str(exc), text_color=C["err"])
-        self.after(10, self.app.lessons_changed)
+    def change(self, action: Any) -> None:
+        if self.guard(lambda: action() or True):
+            self.after(10, lambda: self.app.changed("Lo aprendido", "Estrategias"))  # después: no se puede destruir el botón que se está pulsando

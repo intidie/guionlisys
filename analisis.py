@@ -1,4 +1,4 @@
-"""Qué hace que a unos reels les vaya mejor que a otros, con estadística simple sobre los números de Instagram.
+"""Qué hace que a unos reels les vaya mejor que a otros: es lo que lee la IA. Lo que se le enseña al usuario está en ``estadistica.py``.
 
 Todo son medianas, correlaciones por puestos y márgenes por remuestreo: con decenas de reels, un modelo más complejo
 aprendería casualidades. Muestra qué va junto, no qué causa qué.
@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import random
+from bisect import bisect_left, bisect_right
 from math import log2
 from statistics import mean, median
 from typing import Any, Callable, Dict, List
@@ -20,9 +21,6 @@ ENFOQUES = ("amenaza que te toca", "herramienta o truco", "historia o caso real"
 TEMAS_MAX = 8
 LOTE = 30          # reels por consulta a la IA
 VECES = 1000       # remuestreos para los márgenes
-MESES = ("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
-NOMBRES = {"retenidos": "Pasar de los 3 primeros segundos", "segundos": "Segundos vistos",
-           "pasados": "Compartidos y guardados"}
 
 
 def mature(results: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -80,11 +78,9 @@ def apply(tags: Dict[str, Dict[str, str]]) -> None:
 # ---------------------------------------------------------------- estadística
 
 def ranks(values: List[float]) -> List[float]:
+    """El puesto de cada valor; los empatados comparten el del medio."""
     order = sorted(values)
-    first: Dict[float, int] = {}
-    for n, value in enumerate(order):
-        first.setdefault(value, n)
-    return [first[v] + (order.count(v) - 1) / 2 for v in values]
+    return [(bisect_left(order, v) + bisect_right(order, v) - 1) / 2 for v in values]
 
 
 def spearman(a: List[float], b: List[float]) -> float:
@@ -111,18 +107,6 @@ def contrast(a: List[float], b: List[float], level: float = 0.9) -> tuple:
     return 2 ** (mean(a) - mean(b)), gaps[cut] > 0 or gaps[-cut - 1] < 0
 
 
-def drivers(reels: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """Qué medidas van de la mano con las vistas, de más a menos. ``claro``: si no parece casualidad."""
-    found = []
-    for name, title in NOMBRES.items():
-        pairs = [(m[name], m["vistas"]) for r in reels if name in (m := instagram.measures(r["datos"]))]
-        if len(pairs) < 10:
-            continue
-        low, high = margin(len(pairs), lambda pick: spearman(*zip(*(pairs[n] for n in pick))), 0.95)
-        found.append({"nombre": title, "valor": spearman(*zip(*pairs)), "claro": low > 0 or high < 0})
-    return sorted(found, key=lambda d: -abs(d["valor"]))
-
-
 def hook_goal(reels: List[Dict[str, Any]]) -> Dict[str, float] | None:
     """La meta del gancho: lo que logra el tercio de reels que mejor retiene, y las vistas de ese tercio y del peor."""
     pairs = sorted((r["datos"]["salto"], r["datos"]["vistas"]) for r in reels if "salto" in r["datos"])
@@ -131,16 +115,6 @@ def hook_goal(reels: List[Dict[str, Any]]) -> Dict[str, float] | None:
         return None
     return {"meta": pairs[third - 1][0], "vistas": median(v for _, v in pairs[:third]),
             "vistas_peor": median(v for _, v in pairs[-third:]), "peor": pairs[-third][0]}
-
-
-def months(reels: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """Los últimos 6 meses con al menos 3 reels."""
-    found: Dict[str, List[Dict[str, float]]] = {}
-    for r in reels:
-        found.setdefault(r["fecha"][:7], []).append(r["datos"])
-    return [{"mes": f"{MESES[int(month[5:]) - 1]} {month[:4]}", "reels": len(data), "vistas": median(d["vistas"] for d in data),
-             "salto": median(skips) if (skips := [d["salto"] for d in data if "salto" in d]) else None}
-            for month, data in sorted(found.items()) if len(data) >= 3][-6:]
 
 
 def groups(reels: List[Dict[str, Any]], field: str) -> List[Dict[str, Any]]:
@@ -159,12 +133,6 @@ def groups(reels: List[Dict[str, Any]], field: str) -> List[Dict[str, Any]]:
                      "claro": len(logs) >= 4 and (low > 0 or high < 0),
                      "orden": sum(logs) / (len(logs) + 3)})  # con pocos reels, se acerca a lo normal
     return sorted(rows, key=lambda row: -row["orden"])
-
-
-def report(results: List[Dict[str, Any]]) -> Dict[str, Any]:
-    reels = mature(results)
-    return {"reels": len(reels), "medidas": drivers(reels), "gancho": hook_goal(reels), "meses": months(reels),
-            "temas": groups(reels, "grupo"), "enfoques": groups(reels, "enfoque")}
 
 
 def guide(results: List[Dict[str, Any]]) -> str:

@@ -15,8 +15,10 @@ les fue a los que ya publicaste. También trabaja con un texto o una imagen que 
    [Groq](https://console.groq.com/keys). Las dos tienen nivel gratuito, con límite de uso. **Probar** te dice si sirve.
 3. Pulsa **Búscame temas** (tarda hasta un minuto). O escribe algo que viste, arrastra o pega (Ctrl+V) una imagen, y
    pulsa **Dame ideas**.
+4. Pulsa **Crear guion** en la idea que te guste, o **Escribir el guion** para ir directo desde tu texto o imagen.
 
-4. Pulsa **Crear guion** en la idea que te guste, o **Escribir el guion de esto** para ir directo desde tu texto o imagen.
+El menú de la izquierda sigue el orden del trabajo: **Crear** (Ideas, Guiones), **Medir** (En vivo, Reels, Estadísticas, Pronóstico) y **Mejorar**
+(Estrategias, Lo aprendido).
 
 ## Los guiones
 
@@ -51,7 +53,7 @@ No se entrena ningún modelo: antes de cada guion, la IA lee una libreta de lecc
 - **Tus números de Instagram**: qué parte falló en cada reel, frente a lo normal tuyo. El gancho (cuántos pasan de los 3 segundos), la
   historia (cuánto ven los que se quedaron) o el tema (cuántos lo comparten o guardan).
 
-En **Guiones → Lo que ha aprendido** ves las reglas, añades y borras.
+En **Lo aprendido** ves las reglas, añades y borras.
 
 ### Ideas premiadas
 
@@ -61,21 +63,21 @@ Con **☆ Premiar** una idea se queda anclada arriba y las próximas búsquedas 
 
 Lo reconoce solo. Mientras haya guiones sin publicar, mira cada 15 minutos si subiste un reel, escucha lo que dice y lo compara con el guion, aunque le
 cambies el pie. Para eso Groq pasa a texto el video ya publicado (gratis, con la misma clave). Sin clave de Groq se guía por el pie. Si se
-equivoca, sepáralo en **Resultados** y no lo vuelve a unir.
+equivoca, sepáralo en **Reels** (**No es este reel**) y no lo vuelve a unir.
 
 ### En vivo y patrones
 
-Con el programa abierto, los reels de los últimos 3 días se leen cada 15 minutos (los demás, cada 12 horas). El panel dice cuántas vistas suman por
+Con el programa abierto, los reels de los últimos 3 días se leen cada 15 minutos (los demás, cada 12 horas). **En vivo** dice cuántas vistas suman por
 hora, si el gancho y la historia funcionan y, cuando haya con qué comparar, cómo va frente a otros a su misma edad. Un reel que ya va mejor que lo
 normal enseña desde el primer día; uno flojo espera una semana, porque aún puede subir.
 
-**Lo que hacen tus mejores reels** compara los extremos, propone patrones y los comprueba con todos los reels: la IA marca cuáles los cumplen sin ver
+**Lo que hacen tus mejores reels**, en **Estrategias**, compara los extremos, propone patrones y los comprueba con todos los reels: la IA marca cuáles los cumplen sin ver
 los números, y la cuenta la hace el programa. Se repite solo cuando entra uno nuevo entre los mejores, y la IA lo lee antes de buscar ideas y de
 escribir.
 
 ### Avance y estrategias
 
-El panel de la ventana principal compara tus últimos 10 reels con los 10 anteriores y dice qué parte falla más. Debajo pones una estrategia en
+**En vivo** compara arriba tus últimos 10 reels con los 10 anteriores y dice qué parte falla más. En **Estrategias** pones una en
 prueba: trae cinco y puedes escribir la tuya. Un guion la lleva y el siguiente no, y cuando haya 5 reels de cada lado con más de 7 días dice si
 rinde más, si rinde menos o si todavía puede ser casualidad. La que funcione se queda para siempre con **Usar siempre**.
 
@@ -104,8 +106,17 @@ las gratuitas.
 - **Repos**: proyectos de GitHub que dan miedo por lo que permiten.
 - **IA**: de la base de incidentes de IA, 404 Media, Futurism, Rest of World, Wired y Hacker News.
 
-La IA elige las mejores y propone otras que conoce; esas también se buscan en Wikipedia, así que ninguna sale de memoria. Las que ya salieron no se
-repiten. **☆ Premiar** y **Aburrida** le enseñan tu gusto.
+La IA elige las mejores y propone otras que conoce; esas también se buscan en Wikipedia, así que ninguna sale de memoria. **☆ Premiar** y **Aburrida**
+le enseñan tu gusto.
+
+**Temas repetidos** decide qué hacer con las historias que ya contaste o que ya te salieron:
+
+- **Permitir**: solo se evitan los enlaces que ya salieron.
+- **Evitar** (así viene): la IA ve la lista de lo ya contado antes de elegir, y el programa descarta después lo que se parezca, aunque venga de otra fuente
+  o con otro título. Compara las palabras raras que comparten y el protagonista; no gasta IA.
+- **Variar más**: además le pide cambiar el tipo de culpable, de víctima y de daño.
+
+Si aun así una idea se parece a otra, la tarjeta dice a cuál y cuántas vistas tuvo. Esto cambia qué temas se eligen, no cómo se escribe el guion.
 
 Cada idea lleva el enlace a su fuente: **léela antes de publicar**. Si una cifra o el giro no aparecen en el artículo, o si
 solo se pudieron leer comentarios, sale el aviso "Revisa". Que no salga no garantiza que todo sea exacto.
@@ -114,7 +125,7 @@ En las ideas sacadas de tu texto o imagen, "De memoria de la IA" significa que e
 
 ## Que aprenda de tus resultados
 
-En **Resultados** está cada reel con un puntaje del 1 al 5. Hay dos formas de llenarlo:
+En **Reels** está cada uno con un puntaje del 1 al 5. Hay dos formas de llenarlo:
 
 - **Con Instagram conectado**, solo. Lee tus últimos 60 reels al abrir el programa (los nuevos, cada 15 minutos) o cuando pulses el botón.
 - **A mano**: aparece cada idea a la que le copies el prompt, y puedes añadir reels que ya tenías.
@@ -137,12 +148,30 @@ Cada vez que pides ideas, la IA recibe los extraordinarios, los que fracasaron y
 los otros. Cuando publicas una idea de aquí, el programa intenta reconocer su reel por el pie; si no lo logra, elígelo en
 "¿Cuál reel es?".
 
-### Análisis
+### Estadísticas
 
-**Análisis** usa los reels con más de 7 días (al menos 10) para decirte tu meta de gancho, qué va de la mano con las vistas, cómo
-vas mes a mes y qué enfoques y temas te rinden más. Son medianas, correlación de Spearman y márgenes por remuestreo: cuando una
-diferencia podría ser casualidad, lo dice. Muestra qué cosas van juntas, no cuál causa la otra. Lo que sí es claro se le pasa a la
-IA.
+Usa los reels con más de 7 días (al menos 10). Arriba eliges la medida: vistas, cuánta gente se va en 3 segundos, segundos vistos o cuánto lo comparten.
+
+- **Lo que dicen tus números**: las conclusiones en frases, solo las que no parecen casualidad.
+- **Reel por reel**: cada punto es un reel; la línea es la mediana de los últimos 10. Pasa el mouse para ver cuál es y púlsalo para abrirlo.
+- **Cómo se reparten**: cuántos reels hay en cada tramo. Las vistas van de doble en doble, porque un viral aplastaría al resto.
+- **Según cómo entras y de qué hablas**: por enfoque, por tema y por cuántos publicaste ese día.
+- **Qué va con las vistas**: correlación de Spearman con su margen del 95%. Dice qué cosas van juntas, no cuál causa la otra.
+
+Lo que es claro se le pasa a la IA.
+
+### Pronóstico
+
+![La pantalla de pronóstico, con datos inventados](assets/pronostico.png)
+
+- **Tu próximo reel**: un rango en el que deberían caer 8 de cada 10. El ancho sale de los errores que el mismo método habría cometido con tus reels
+  anteriores, usando solo lo que se sabía ese día, y la gráfica enseña cuáles acertó y cuáles no.
+- **Los de esta semana**: con cuántas vistas llegaría cada uno a los 7 días, según el ritmo al que sube y cuánta gente se va en 3 segundos. Cada pronóstico
+  se guarda y se compara después con lo que pasó.
+- **Si mejoras el gancho**: las vistas que van con cada porcentaje de gente que se va.
+- **Hacia dónde vas**: si tus vistas suben o bajan al mes (pendiente de Theil-Sen).
+
+Hacen falta unos 25 reels con más de 7 días. No adivina virales: dice qué esperar si todo sigue igual.
 
 ### Conectar Instagram
 

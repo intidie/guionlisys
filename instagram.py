@@ -466,7 +466,7 @@ def live(results: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     for item in sorted((r for r in results if r["reel"] and not r["oculto"] and r["fecha"] >= limit and r["datos"].get("vistas")),
                        key=lambda r: known.get(r["reel"], {}).get("publicado", r["fecha"]), reverse=True):
         points = known.get(item["reel"], {}).get("puntos", [])
-        row = {"titulo": item["gancho"] or item["titulo"], "vistas": item["datos"]["vistas"], "hora": None, "ritmo": None, "lectura": reading(item, usual)}
+        row = {"reel": item["reel"], "enlace": item["enlace"], "titulo": item["gancho"] or item["titulo"], "vistas": item["datos"]["vistas"], "hora": None, "ritmo": None, "lectura": reading(item, usual)}
         if points:
             age, views = points[-1]
             if earlier := [p for p in points if age - p[0] >= 0.4]:

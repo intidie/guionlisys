@@ -3,6 +3,7 @@ import base64
 import http.server
 import io
 import json
+import random
 import sys
 import tempfile
 import threading
@@ -17,6 +18,7 @@ from PIL import Image
 import analisis
 import aprendizaje
 import cazador
+import estadistica
 import estrategias
 import guionista
 import guionlisys as g
@@ -24,6 +26,8 @@ import instagram
 import oido
 import patrones
 import premiadas
+import pronostico
+import repetidos
 import respaldo
 import terminal
 
@@ -247,17 +251,113 @@ class Tests(unittest.TestCase):
         self.assertAlmostEqual(analisis.spearman([1, 2, 3, 4], [10, 20, 30, 4000]), 1)
         self.assertAlmostEqual(analisis.spearman([1, 2, 2, 4], [9, 5, 5, 1]), -1)
         self.assertEqual(analisis.spearman([1, 1, 1], [1, 2, 3]), 0)
-        data = analisis.report(self.many())
-        self.assertEqual((data["medidas"][0]["nombre"], data["medidas"][0]["claro"]), ("Pasar de los 3 primeros segundos", True))
-        self.assertLess(data["gancho"]["meta"], 47)
-        self.assertGreater(data["gancho"]["vistas"], data["gancho"]["vistas_peor"])
-        self.assertEqual([m["mes"] for m in data["meses"]], ["ene 2026", "feb 2026", "mar 2026"])
-        self.assertEqual([(e["nombre"], e["claro"]) for e in data["enfoques"]], [("herramienta o truco", True), ("desmentido", True)])
-        self.assertFalse(any(t["claro"] for t in data["temas"]))  # el tema aquí no cambia nada, y tiene que decirlo
+        goal = analisis.hook_goal(self.many())
+        self.assertLess(goal["meta"], 47)
+        self.assertGreater(goal["vistas"], goal["vistas_peor"])
+        self.assertEqual([(e["nombre"], e["claro"]) for e in analisis.groups(self.many(), "enfoque")], [("herramienta o truco", True), ("desmentido", True)])
+        self.assertFalse(any(t["claro"] for t in analisis.groups(self.many(), "grupo")))  # el tema aquí no cambia nada, y tiene que decirlo
         text = g.lessons(self.many())
         self.assertIn("rinden más: herramienta o truco", text)
         self.assertNotIn("- Temas", text)
         self.assertEqual(analisis.guide([]), "")
+
+    def test_statistics_describe_the_reels(self):
+        reels = pronostico.ordered(self.many())
+        about = estadistica.describe([1, 2, 3, 4, 100])
+        self.assertEqual((about["mediana"], about["media"], about["q1"], about["q3"]), (3, 22, 2, 4))
+        for data, log in (([300, 900, 5000, 37000], True), ([100, 260], True), ([24, 40, 41, 68], False), ([.5, .9, 1.4], False)):
+            bars = estadistica.bins(data, log)
+            self.assertEqual(sum(count for *_, count in bars), len(data))
+            self.assertTrue(all(a[1] == b[0] for a, b in zip(bars, bars[1:])))
+        self.assertEqual([r["nombre"] for r in estadistica.groups(reels, "enfoque", "salto")], ["herramienta o truco", "desmentido"])  # que se vayan menos es mejor
+        links = {c["nombre"]: c for c in estadistica.correlations(reels, reels)}
+        self.assertTrue(links["Cuántos se van en 3 s"]["claro"] and links["Cuántos se van en 3 s"]["alto"] < 0)
+        self.assertFalse(estadistica.correlation([1, 2, 3, 4, 5, 6], [2, 1, 4, 3, 6, 5][::-1])["bajo"] > 0)
+        self.assertEqual(len({day for day, _ in estadistica.moving(reels, "vistas")}), len(estadistica.moving(reels, "vistas")))
+        self.assertIn("El gancho manda", estadistica.findings(reels, reels)[0][0])
+        rising = [{"fecha": f"2026-01-{n + 1:02}", "datos": {"vistas": 1000 * 2 ** (n / 30)}} for n in range(20)]
+        self.assertAlmostEqual(estadistica.trend(rising)["mes"], 100, places=3)  # se duplican cada mes
+        self.assertTrue(estadistica.trend(rising)["claro"])
+        self.assertEqual(estadistica.trend(rising[:5]), {})
+
+    def noisy(self, size, seed):
+        dice = random.Random(seed)
+        reels = []
+        for n in range(size):
+            skip = dice.uniform(30, 70)
+            views = round(2 ** (16 - .1 * skip + dice.gauss(0, .5)))
+            reels.append(instagram.own_entry(self.reel(n, views, fecha=f"{datetime(2025, 1, 1) + timedelta(days=n):%Y-%m-%d}", salto=round(skip, 1))))
+        return reels
+
+    def test_forecast_ranges_hold_what_they_promise(self):
+        hits = total = 0
+        for seed in range(12):
+            found = pronostico.next_reel(self.noisy(60, seed))
+            self.assertTrue(found["bajo"] < found["medio"] < found["alto"])
+            hits, total = hits + found["aciertos"], total + len(found["pruebas"])
+        self.assertTrue(.72 < hits / total < .9, hits / total)  # promete 8 de cada 10
+        self.assertIsNone(pronostico.next_reel(self.noisy(15, 1)))  # muy pocos para prometer nada
+        many = pronostico.next_many(found)
+        self.assertEqual(many, pronostico.next_many(found))
+        self.assertTrue(many["bajo"] < many["medio"] < many["alto"] and 0 <= many["alguno"] <= 1)
+        model = pronostico.hook_model(self.noisy(80, 3))
+        self.assertAlmostEqual(model["pendiente"], -.1, delta=.02)
+        self.assertGreater(model["explica"], .7)
+        self.assertGreater(pronostico.with_hook(model, 35)["medio"], pronostico.with_hook(model, 60)["medio"])
+        self.assertIsNone(pronostico.hook_model(self.noisy(10, 3)))
+        self.assertEqual([pronostico.rough(v) for v in (1683, 21240, 87)], ["1.700", "21.000", "87"])
+
+    def test_moving_reels_are_projected_and_checked_later(self):
+        final = lambda age: 1 - (age / 400) ** -.6 * .03  # la misma forma para todos
+        curves = {str(n): {"publicado": "x", "puntos": [[a, round(1000 * (n + 1) * final(a) * (1 - 2.2 / (a + 2)))] for a in range(3 + n, 150, 9)]} for n in range(8)}
+        curves["80"] = {"publicado": "x", "puntos": [[24, 3000], [30, 3300]]}
+        g.DATA.mkdir()
+        g.write_json(instagram.curves_file(), curves)
+        new = instagram.own_entry(self.reel(80, 3300, fecha=f"{datetime.now():%Y-%m-%d}"))
+        rows = pronostico.moving([new])
+        self.assertEqual([r["reel"]["reel"] for r in rows], ["80"])
+        self.assertTrue(3300 <= rows[0]["bajo"] < rows[0]["medio"] < rows[0]["alto"] < 12000, rows[0])
+        pronostico.remember([new])
+        first = pronostico.saved()
+        self.assertEqual(list(first), ["80"])
+        g.write_json(instagram.curves_file(), {**curves, "80": {"publicado": "x", "puntos": [[24, 3000], [30, 3300], [60, 9000]]}})
+        pronostico.remember([new])
+        self.assertEqual(pronostico.saved(), first)  # lo dicho, dicho
+        self.assertEqual(pronostico.checked([new]), (0, 0))
+        old = {**new, "fecha": "2026-01-01"}
+        self.assertEqual(pronostico.checked([{**old, "datos": {"vistas": first["80"]["medio"]}}]), (1, 1))
+        self.assertEqual(pronostico.checked([{**old, "datos": {"vistas": 90000}}]), (0, 1))
+
+    def test_repeated_stories_are_found_and_left_out(self):
+        def idea(title, hook, text="", **more):
+            return {**IDEA, "titulo": title, "gancho": hook, "premisa": text, **more}
+
+        told = [idea("Sífilis a propósito en Guatemala", "EE.UU. contagió sífilis a guatemaltecos", "Médicos infectaron a presos y soldados de Guatemala entre 1946 y 1948."),
+                idea("Palantir adivinaba crímenes", "Palantir calculaba quién iba a matar", "La policía de Nueva Orleans usó el programa seis años sin avisar."),
+                *[idea(f"Caso {w}", f"Una historia de {w}", f"Pasó algo raro con {w} en {w}landia.") for w in ("volcanes", "ballenas", "relojes", "puentes", "tranvías")]]
+        g.DATA.mkdir()
+        g.HISTORIAL.write_text("".join(json.dumps({"fecha": f"2026-01-0{n + 1}T10:00", "ideas": [i]}) + "\n" for n, i in enumerate(told)), encoding="utf-8")
+        again = idea("Los médicos que enfermaban", "Infectaron con sífilis a presos de Guatemala", "Lo pagó el gobierno de EE.UU. en 1946.")
+        same_name = idea("La demanda contra Palantir", "Un soldado demandó a su jefe", "Un juez de Texas abrió el caso.")
+        new = idea("El router del vecino", "Su router puede ser parte de un ataque", "Un grupo ruso tomó mil aparatos viejos.")
+        memory = repetidos.Memory()
+        self.assertEqual([(f or {}).get("titulo") for f in map(memory.find, (again, same_name, new))],
+                         ["Sífilis a propósito en Guatemala", "Palantir adivinaba crímenes", None])
+        self.assertIsNone(memory.find(told[0], "2026-01-01T10:00"))  # no se compara consigo misma
+        self.assertIn("Ya te había salido una parecida", repetidos.explain(memory.find(again), again["titulo"]))
+        self.assertEqual(repetidos.fresh([again, new]), [new])
+        self.assertEqual(repetidos.fresh([again]), [again])  # mejor repetida que nada; la tarjeta lo avisa
+        pairs = [({"titulo": "Guatemala syphilis experiment"}, "Infectaron con sífilis a presos y soldados de Guatemala en 1946"), ({"titulo": "Router"}, "Botnet rusa")]
+        self.assertEqual(repetidos.unused(pairs, 1), pairs[1:])
+        self.assertEqual(repetidos.unused(pairs, 2), [pairs[1], pairs[0]])  # si no alcanzan, al final los conocidos
+        self.assertIn("Palantir adivinaba crímenes", repetidos.prompt())
+        self.assertNotIn("molde", repetidos.prompt())
+        g.save_option("repetidos", repetidos.VARIAR)
+        self.assertIn("molde", repetidos.prompt())
+        g.save_option("repetidos", repetidos.PERMITIR)
+        self.assertEqual((repetidos.prompt(), repetidos.fresh([again]), repetidos.unused(pairs, 1)), ("", [again], pairs))
+        g.save_option("repetidos", "otra cosa")
+        self.assertEqual(repetidos.mode(), repetidos.EVITAR)
 
     def test_labels_come_from_closed_lists(self):
         self.with_keys()

@@ -16,6 +16,7 @@ from urllib.parse import quote, urlsplit
 import guionlisys as g
 import patrones
 import premiadas
+import repetidos
 
 HN = "https://hn.algolia.com/api/v1/search"
 WIKI = "https://en.wikipedia.org/w/api.php"
@@ -310,6 +311,7 @@ def choose(items: List[Dict[str, str]], count: int, on_step: Callable[[str], Non
                 "parte que importa.\n" if extra else "")
            + (("Ya se usaron, no los propongas: " + "; ".join(used) + "\n") if (used := [u.rpartition("/")[2].replace("_", " ") for u in load_seen()[-60:]
                                                                                     if "wikipedia.org" in u]) else "")
+           + repetidos.prompt()
            + 'Responde solo con JSON: {"elegidos": [números], "propuestos": [{"veta": "...", "articulo": "...", "busca": "..."}]}')
     system = "\n\n".join(filter(None, (g.criterion(), premiadas.prompt(), patrones.prompt(), g.lessons(g.load_results()))))
 
@@ -346,6 +348,7 @@ def hunt(count: int, on_step: Callable[[str], None] = lambda _: None, vein: str 
     with ThreadPoolExecutor(5) as pool:
         texts = list(pool.map(read, chosen))
     usable = list({item["enlace"]: (item, text) for item, text in zip(chosen, texts) if text}.values())
+    usable = repetidos.unused(usable, count)
     usable = balanced(usable, veins)[:count + 3]  # de sobra: la IA descarta los flojos
     wanted = min(count, len(usable))
     if not usable:
@@ -399,4 +402,4 @@ def hunt(count: int, on_step: Callable[[str], None] = lambda _: None, vein: str 
     used = [idea["enlace"] for idea in ideas] + [item["enlace"] for item in chosen if not item.get("busca")]
     seen = list(dict.fromkeys(load_seen() + used))[-VISTOS_MAX:]
     vistos_file().write_text(json.dumps(seen), encoding="utf-8")
-    return ideas
+    return repetidos.fresh(ideas)

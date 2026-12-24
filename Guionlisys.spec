@@ -2,7 +2,7 @@
 a = Analysis(
     ["ventana.py"],
     datas=[("criterio.md", "."), ("assets/icon.ico", "assets"), ("guion.md", ".")],
-    excludes=["rich", "pygments", "unittest", "pydoc", "numpy", "PIL._avif", "setuptools", "pip"],
+    excludes=["rich", "pygments", "unittest", "pydoc", "numpy", "PIL._avif", "PIL._imagingft", "PIL._imagingcms", "setuptools", "pip"],
     optimize=2,
 )
 # Zonas horarias, traducciones y demos de Tcl/Tk: cientos de archivos que no se usan y frenan el arranque.
