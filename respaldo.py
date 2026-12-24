@@ -29,6 +29,11 @@ def use_local() -> bool:
     return bool(g.load_option("local", False))
 
 
+def leads() -> bool:
+    """Si el usuario quiere que su comando escriba antes que las gratuitas."""
+    return own_command().get("primero", False)
+
+
 def ready() -> bool:
     return bool(own_command() or claude_key() or use_local())
 
@@ -52,13 +57,13 @@ def own_command() -> Dict[str, Any]:
     """Un programa del usuario que lee el pedido por la entrada estándar y escribe la respuesta. {} si no hay.
 
     En data/ajustes.json: {"comando": {"nombre": "Mi IA", "escribir": ["C:/mi-ia.exe", "--opcion"], "buscar": [...]}}
-    ``buscar`` es opcional: el comando que investiga en la web.
+    ``buscar`` es opcional: el comando que investiga en la web. ``primero``: true para que escriba antes que las gratuitas.
     """
     command = g.load_option("comando", {})
     if not isinstance(command, dict) or not isinstance(command.get("escribir"), list) or not command["escribir"]:
         return {}
     return {"nombre": str(command.get("nombre") or "Comando propio"), "escribir": [str(a) for a in command["escribir"]],
-            "buscar": [str(a) for a in command.get("buscar") or []]}
+            "buscar": [str(a) for a in command.get("buscar") or []], "primero": bool(command.get("primero"))}
 
 
 def as_text(messages: Messages, image: bool) -> str:

@@ -17,6 +17,7 @@ from PIL import Image
 from tkinterdnd2 import DND_FILES, TkinterDnD
 
 import analisis
+import cazador
 import guionista
 import guionlisys as g
 import instagram
@@ -39,6 +40,7 @@ APIS = (("GEMINI_API_KEY", "Gemini", "La principal: texto e imágenes. Gratis, c
          "https://developers.facebook.com/apps/"))
 AUTOMATICO = "Elegir solo"
 AUTO = "Auto"  # el tono lo elige la IA
+TODO = "De todo"  # las cuatro vetas mezcladas
 IDEAS, AVANCE = "Ideas", "Avance y estrategias"
 FILAS = 20  # reels que se ven de una vez en Resultados: con más, tarda en abrir
 
@@ -148,8 +150,14 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         top.grid(row=0, column=0, sticky="ew", padx=14, pady=(14, 6))
         self.hunt = ctk.CTkButton(top, text="Búscame temas", height=42, command=self.hunt_topics, **PRIMARY)
         self.hunt.pack(fill="x")
-        ctk.CTkLabel(top, text="O parte de algo que viste", font=(UI, 13, "bold"), text_color=C["text"]).pack(
-            anchor="w", pady=(16, 0))
+        self.vein = ctk.CTkSegmentedButton(top, values=[TODO, *cazador.VETAS], height=30, fg_color=C["raised"], unselected_color=C["raised"],
+                                           unselected_hover_color=C["hover"], selected_color=C["text"], selected_hover_color="#ffffff",
+                                           text_color=C["text"], font=(UI, 12), command=self._set_vein)
+        self.vein.pack(fill="x", pady=(8, 0))
+        self.own = ctk.CTkLabel(top, text="", font=(UI, 13, "bold"), text_color=C["text"])
+        self.own.pack(anchor="w", pady=(16, 0))
+        saved = g.load_option("veta", "")
+        self._set_vein(saved if saved in cazador.VETAS else TODO)
         self.text = ctk.CTkTextbox(side, wrap="word", fg_color=C["field"], text_color=C["text"], font=(UI, 14),
                                    border_width=1, border_color=C["line"], undo=True)
         self.text.grid(row=1, column=0, sticky="nsew", padx=14)
@@ -222,6 +230,12 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         if self.lessons and self.lessons.winfo_exists():
             self.lessons.refresh()
         self.refresh_panel()
+
+    def _set_vein(self, choice: str) -> None:
+        mark(self.vein, choice)
+        self.own.configure(text="O cuenta aquí la teoría" if choice == cazador.TEORIAS else "O parte de algo que viste")
+        if choice != (g.load_option("veta", "") or TODO):
+            g.save_option("veta", "" if choice == TODO else choice)
 
     def _set_tone(self, choice: str) -> None:
         mark(self.tone, choice)
@@ -313,7 +327,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self._ask(entry, [])
 
     def hunt_topics(self) -> None:
-        self._ask(g.CAZA, [])  # tarda hasta un minuto: el estado va contando por dónde va
+        vein = self.vein.get()
+        self._ask({**g.CAZA, "veta": "" if vein == TODO else vein}, [])  # tarda uno o dos minutos: el estado va contando por dónde va
 
     def generate_more(self) -> None:
         if self.entry:
@@ -326,6 +341,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self.say("Falta una clave: pégala en Ajustes.", "warn")
             self.open_settings()
             return
+        if entry["tipo"] != "caza" and self.vein.get() == cazador.TEORIAS:
+            entry = {**entry, "veta": cazador.TEORIAS}
         count = int(self.count.get().split()[0])
         self.hunt.configure(state="disabled")
         self.go.configure(state="disabled", text="Pensando…")
@@ -365,7 +382,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self._clear_list()
         self.prized = self._try(premiadas.load) or []
         pinned = [row for row in self.prized if row["anclada"]]
-        rest = [(n, idea) for n, idea in enumerate(self.batch["ideas"], 1) if not any(premiadas.same(row, idea) for row in pinned)]
+        rest = [(n, idea) for n, idea in enumerate(self.batch["ideas"], 1) if not any(premiadas.same(row, idea) for row in self.prized if row["anclada"] or not row["gusta"])]
         for title, cards in (("Ancladas", [(row, 1, row["ideas"][0]) for row in pinned]), ("Últimas ideas", [(self.batch, n, i) for n, i in rest])):
             if cards and pinned:
                 ctk.CTkLabel(self.list, text=title, font=(UI, 13, "bold"), text_color=C["muted"], height=20).pack(anchor="w", padx=4, pady=(0, 6))
@@ -395,7 +412,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
 
         head = ctk.CTkFrame(card, fg_color="transparent")
         head.pack(fill="x", padx=(16, 8), pady=(8, 0))
-        name = ctk.CTkLabel(head, text=idea["titulo"] if pinned else f"{number}. {idea['titulo']}", text_color=C["muted"], font=(UI, 12), justify="left",
+        name = ctk.CTkLabel(head, text=" · ".join(filter(None, (idea.get("veta"), idea["titulo"]))) if pinned else f"{number}. " + " · ".join(filter(None, (idea.get("veta"), idea["titulo"]))), text_color=C["muted"], font=(UI, 12), justify="left",
                             anchor="w", height=18)
         name.pack(side="left", fill="x", expand=True)
         name.margin = 180  # lo que ocupan los botones
@@ -407,12 +424,16 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                 premiadas.award, batch, idea, said="Premiada y anclada arriba. Las próximas ideas buscarán ese estilo.")
         ctk.CTkButton(head, text=star, width=84, height=24, font=(UI, 12), command=does,
                       **{**QUIET, "text_color": C["ok" if prize else "muted"]}).pack(side="right")
+        if not prize:
+            ctk.CTkButton(head, text="Aburrida", width=70, height=24, font=(UI, 12), **QUIET, command=lambda: self._prize(
+                premiadas.bore, idea, said="Anotado: no traerá más de ese estilo.")).pack(side="right")
         if pinned:
             ctk.CTkButton(head, text="Desanclar", width=74, height=24, font=(UI, 12), **QUIET, command=lambda: self._prize(
                 premiadas.unpin, idea, said="Ya no está anclada, pero la IA sigue aprendiendo de ella.")).pack(side="right")
         line(idea["gancho"], font=(UI, 17, "bold"))
         line(idea["premisa"], top=2)
-        for name, field in (("Técnico", "tecnico"), ("Giro", "giro"), ("Polémica", "polemica")):
+        theory = idea.get("veta") == cazador.TEORIAS
+        for name, field in (("Documentado" if theory else "Cómo", "tecnico"), ("La teoría" if theory else "Giro", "giro"), ("Polémica", "polemica")):
             if idea[field]:
                 line(f"{name}: {idea[field]}", "muted", top=2)
         foot = ctk.CTkFrame(card, fg_color="transparent")
@@ -467,6 +488,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         entry = {**self.image, "texto": note} if self.image else self._try(lambda: g.text_entry(note))
         if entry:
             tone = self.chosen_tone()
+            if self.vein.get() == cazador.TEORIAS:
+                entry["texto"] += f"\n\n{g.TEORIA}: se cuenta como teoría, sin decir si es verdad o mentira."
             self._write(lambda step: guionista.write(entry["texto"], image=entry["imagen"], on_step=step, tone=tone), self.direct, "")
 
     def _write(self, work: Callable[[Callable[[str], None]], Dict[str, Any]], button: ctk.CTkButton, title: str) -> None:
@@ -829,6 +852,9 @@ class Settings(Window):
             result = ctk.CTkLabel(box, text=use, text_color=C["faint"], font=(UI, 12), justify="left", wraplength=560)
             result.grid(row=2, column=0, columnspan=3, sticky="w", padx=14, pady=(0, 8))
             self.entries[key], self.results[key] = entry, result
+        self.first = None
+        if command := respaldo.own_command():
+            self._build_command(area, command)
         self._build_local(area)
 
         row = ctk.CTkFrame(area, fg_color="transparent")
@@ -847,6 +873,17 @@ class Settings(Window):
         ctk.CTkButton(row, text="Guardar", width=110, command=self.save, **PRIMARY).pack(side="right")
         ctk.CTkButton(row, text="Cancelar", width=90, command=self.destroy, **QUIET).pack(side="right", padx=8)
         area.pack(fill="both", expand=True, padx=(12, 6), pady=(4, 0))  # al final: los botones de abajo se quedan con su sitio
+
+    def _build_command(self, area: ctk.CTkScrollableFrame, command: Dict[str, Any]) -> None:
+        box = ctk.CTkFrame(area, fg_color=C["surface"])
+        box.pack(fill="x", padx=(8, 4), pady=(10, 0))
+        self.first = ctk.CTkCheckBox(box, text=f"Escribir primero con {command['nombre']}", font=(UI, 13, "bold"), text_color=C["text"],
+                                     fg_color=C["text"], hover_color="#ffffff", checkmark_color=C["accent_text"])
+        self.first.pack(anchor="w", padx=14, pady=(10, 4))
+        if command["primero"]:
+            self.first.select()
+        ctk.CTkLabel(box, text="Para las ideas y los guiones. Gasta de lo que tengas en ese programa y tarda más. Si falla, siguen las gratuitas.",
+                     text_color=C["faint"], font=(UI, 12), justify="left", wraplength=560).pack(anchor="w", padx=14, pady=(0, 8))
 
     def _build_local(self, area: ctk.CTkScrollableFrame) -> None:
         box = ctk.CTkFrame(area, fg_color=C["surface"])
@@ -928,6 +965,8 @@ class Settings(Window):
         try:
             g.save_keys({key: entry.get() for key, entry in self.entries.items()})
             g.save_option("local", bool(self.local.get()))
+            if self.first:
+                g.save_option("comando", {**g.load_option("comando", {}), "primero": bool(self.first.get())})
             g.save_option("modelo_local", "" if self.model.get() == AUTOMATICO else self.model.get())
         except OSError as exc:
             self.tell(APIS[0][0], f"No se pudo guardar: {exc}", "err")

@@ -24,6 +24,16 @@ menos el clickbait que no cumple y el "comenta SÍ" o "etiqueta a tres amigos". 
 7. **Cierre**: una de las firmas de abajo, copiada tal cual. La última frase empalma con el gancho, para que el reel vuelva a empezar
    sin que se note.
 
+## Según la historia
+
+- **Investigación** (lo que tapó una empresa o un gobierno): el gancho acusa de frente, con nombre propio. Luego cómo lo hicieron, quién lo sabía y
+  qué les pasó: casi siempre, nada. Que dé rabia.
+- **Teoría**: primero lo documentado, que ya suena a mentira. Después, la sospecha, siempre como «dicen que» o «la teoría es». Se deja abierta: ni se
+  confirma ni se desmiente. Remata con el detalle que no cuadra y que cada quien concluya.
+- **Repo de GitHub**: el gancho es lo que permite hacer o lo que le pueden hacer a usted. El nombre va después, dicho una vez. Cómo funciona, en
+  una frase. Qué puede salir mal. Nada de pasos para atacar a otros.
+- **IA**: el gancho es lo que la máquina hizo sola. Se cuenta como una escena de ciencia ficción que ya pasó, con fecha y lugar.
+
 ## Firma de la marca
 
 Inti Net es una marca de ropa y cuida su prestigio. Su frase va aparte, después de la pregunta, y nunca forma parte del chiste: ni
@@ -45,7 +55,8 @@ groserías, ni burla, ni unirla al delito, a la estafa o a la desgracia que se c
 
 ## Voz
 
-Un parcero colombiano contando un chisme en una tienda, con malicia. Trata de "usted". Frases de 4 a 12 palabras, como se habla.
+Un parcero colombiano de veintitantos que vive en internet y acaba de descubrir algo que no debería saber. Se lo cuenta a un amigo, con malicia.
+Nada de chistes de tío ni de tono de noticiero. Trata de "usted". Frases de 4 a 12 palabras, como se habla.
 Los otros tonos quitan de aquí lo que dice su línea.
 
 - Las groserías, donde de verdad saldrían: "ni mierda", "hijueputa", "qué chimba", "la cagaron", "me jodí". Nunca "marica" ni
@@ -56,7 +67,7 @@ Los otros tonos quitan de aquí lo que dice su línea.
   Plano: "La autoridad los sancionó por recolectar datos sin consentimiento". Con malicia: "Los pillaron vendiendo lo que usted ve en
   pijama. Sin preguntarle ni mierda".
 - Prohibido sonar a IA o a noticiero: "en conclusión", "cabe destacar", "fascinante", "en la era digital", "no es solo X, es Y".
-- En política se muestran las dos caras y no se toma partido.
+- En política de partidos se muestran las dos caras y no se toma partido.
 
 ## Pistas visuales
 

@@ -80,13 +80,22 @@ En **Ajustes** puedes activar dos respaldos. Solo entran cuando las gratuitas no
   terminal (unos 3 GB) y pulsa **Buscar** en Ajustes.
 
 Si tienes otro programa que recibe un texto y responde con otro, puedes usarlo antes que esos dos: escríbelo en `data/ajustes.json`
-como `"comando": {"nombre": "Mi IA", "escribir": ["C:/mi-ia.exe"]}`.
+como `"comando": {"nombre": "Mi IA", "escribir": ["C:/mi-ia.exe"]}`. En Ajustes puedes marcar que escriba antes que
+las gratuitas.
 
 ## De dónde salen los temas
 
-**Búscame temas** junta unos 110 titulares: del archivo de Hacker News desde 2010, con palabras y fechas al azar, y de
-404 Media, The Register, Tom's Hardware, BleepingComputer y Futurism. La IA elige los que cumplen el criterio, el programa
-lee cada artículo y con eso se escribe la idea. Los que ya se usaron no vuelven a salir.
+**Búscame temas** busca en cuatro vetas. Elige una o déjalo en **De todo**:
+
+- **Investigación**: lo que una empresa o un gobierno hizo o tapó. De The Intercept, ProPublica, OCCRP, ICIJ, Bellingcat, The Guardian y los
+  escándalos documentados en Wikipedia.
+- **Teorías**: sospechas que nadie ha cerrado, pegadas a algo documentado. La ficha separa lo documentado de la teoría, y el guion la cuenta como
+  teoría, sin decir si es verdad o mentira. Si la investigación encuentra algo en contra, te lo avisa a ti.
+- **Repos**: proyectos de GitHub que dan miedo por lo que permiten.
+- **IA**: de la base de incidentes de IA, 404 Media, Futurism, Rest of World, Wired y Hacker News.
+
+La IA elige las mejores y propone otras que conoce; esas también se buscan en Wikipedia, así que ninguna sale de memoria. Las que ya salieron no se
+repiten. **☆ Premiar** y **Aburrida** le enseñan tu gusto.
 
 Cada idea lleva el enlace a su fuente: **léela antes de publicar**. Si una cifra o el giro no aparecen en el artículo, o si
 solo se pudieron leer comentarios, sale el aviso "Revisa". Que no salga no garantiza que todo sea exacto.

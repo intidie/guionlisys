@@ -86,7 +86,7 @@ class Tests(unittest.TestCase):
             self.assertEqual(get.call_args.args[0], "https://api.groq.com/openai/v1/models")
 
     def test_own_criterion_wins(self):
-        self.assertIn("pecera", g.criterion())
+        self.assertIn("Cuatro vetas", g.criterion())
         g.own_criterion().write_text("solo gatos", encoding="utf-8")
         self.assertEqual(g.own_criterion().read_text(encoding="utf-8"), "solo gatos")
         self.assertEqual(g.criterion(), "solo gatos")
@@ -652,9 +652,90 @@ class Tests(unittest.TestCase):
         g.DATA.mkdir()
         cazador.vistos_file().write_text('["https://a.com/1"]')
         item = {"titulo": "x", "fecha": "", "hn": "", "texto": ""}
-        with mock.patch.object(cazador, "from_hn", side_effect=OSError), mock.patch.object(
-                cazador, "from_feed", return_value=[{**item, "enlace": f"https://a.com/{n}"} for n in (1, 2, 2)]):
+        with mock.patch.object(cazador, "from_hn", side_effect=OSError), mock.patch.object(cazador, "from_wiki", side_effect=ValueError), \
+                mock.patch.object(cazador, "from_github", side_effect=KeyError), mock.patch.object(cazador, "from_feed", return_value=[{**item, "enlace": f"https://a.com/{n}"} for n in (1, 2, 2)]):
             self.assertEqual([i["enlace"] for i in cazador.headlines()], ["https://a.com/2"])
+
+    def test_wikipedia_and_github_as_sources(self):
+        def get(url, params=None):
+            if url == cazador.GITHUB:
+                return json.dumps({"items": [{"name": n, "description": d, "html_url": f"https://github.com/a/{n}", "stargazers_count": 9, "full_name": f"a/{n}"}
+                                             for n, d in (("keys", "Print a key from a photo"), ("awesome-x", "list"), ("z", None), ("cn", "数字隐私"))]}).encode()
+            if "raw.githubusercontent" in url:
+                return b"# Keys\n<img src=x>![a](b)```code```" + b"Turns a [photo](http://x) into a key. " * 10
+            if params.get("list"):
+                return json.dumps({"query": {"categorymembers": [{"title": "List of scandals"}, {"title": "Banana Massacre"}]}}).encode()
+            if params.get("titles") == "No existe":
+                return json.dumps({"query": {"pages": {"-1": {"title": "No existe"}}}}).encode()
+            text = "Intro del caso. " * 10 + "\n== X ==\n" + "Relleno aburrido sin nada. " * 60 + "\n" + "The boycott started when infants died in 1974. " * 8
+            return json.dumps({"query": {"pages": {"7": {"title": "Caso", "fullurl": "https://en.wikipedia.org/wiki/Caso", "extract": text}}}}).encode()
+
+        with mock.patch.object(cazador, "get", get):
+            self.assertEqual([i["titulo"] for i in cazador.from_github("q")], ["keys: Print a key from a photo"])
+            repo = cazador.read(cazador.from_github("q")[0])
+            self.assertIn("Turns a photo into a key", repo)
+            self.assertNotIn("code", repo)
+            self.assertEqual([i["enlace"] for i in cazador.from_wiki("c")], ["https://en.wikipedia.org/wiki/Banana_Massacre"])
+            item = {**cazador.wiki_item("No existe"), "busca": "infants boycott"}  # la IA se equivocó de título: se busca
+            text = cazador.read(item)
+            self.assertEqual((item["enlace"], item["titulo"]), ("https://en.wikipedia.org/wiki/Caso", "Caso"))
+            self.assertTrue(text.startswith("Intro del caso."))
+            self.assertIn("infants died in 1974", text)
+            self.assertLessEqual(len(text), cazador.ARTICULO + 10)
+
+    def test_hunt_mixes_veins_with_cases_the_ai_knows(self):
+        items = [{"titulo": f"T{n}", "enlace": f"https://a.com/{n}", "fecha": "", "hn": "", "texto": "x " * 300, "veta": v} for n, v in enumerate(cazador.VETAS)]
+        answer = json.dumps({"elegidos": [1, 4], "propuestos": [{"veta": "Teorías", "articulo": "Danny Casolaro", "busca": "octopus"},
+                                                                {"veta": "Repos", "articulo": "inventado"}, "basura"]})
+        self.with_keys()
+        with mock.patch.object(requests, "post", return_value=reply(content=answer)) as post:
+            chosen = cazador.choose(items, 5, lambda _s: None)
+            self.assertEqual([i["enlace"] for i in chosen], ["https://en.wikipedia.org/wiki/Danny_Casolaro", "https://a.com/0", "https://a.com/3"])
+            self.assertIn("[Repos · ] T2", post.call_args.kwargs["json"]["messages"][1]["content"])
+        pairs = [({"veta": v}, v) for v in ("IA", "IA", "Repos")]
+        self.assertEqual([p[1] for p in cazador.balanced(pairs, ("Repos", "IA"))], ["Repos", "IA", "IA"])
+
+    def test_theory_is_told_as_a_theory(self):
+        self.with_keys()
+        idea = {**IDEA, "veta": cazador.TEORIAS}
+        card = g.idea_card({"ruta": "", "ideas": [idea]}, 1)
+        self.assertIn("- Documentado: t\n- La teoría: g", card)
+        self.assertNotIn(g.TEORIA, g.idea_card({"ruta": "", "ideas": [IDEA]}, 1))
+        sent = []
+
+        def ai(url, json=None, **_):
+            sent.append(str(json))
+            if "tools" in json:
+                return self.researcher(f"Hubo cuentas falsas【1†L2】.\n{guionista.EN_CONTRA} nadie mostró órdenes.",
+                                       [{"type": "browser.open", "output": "L0: \nL1: URL: https://r.com/x\nL2: x"}])
+            return reply(content='{"sin_respaldo": []}') if "sin_respaldo" in str(json) else self.writer()
+
+        with mock.patch.object(requests, "post", side_effect=ai):
+            done = guionista.write(card)
+        self.assertEqual(done["avisos"][0], "Es una teoría y se cuenta como teoría. En contra: nadie mostró órdenes.")
+        self.assertTrue(any("No digas si es verdad o mentira" in s for s in sent))
+        with mock.patch.object(requests, "post", return_value=reply(content=GOOD)) as post:
+            ideas = g.ask_ideas({**g.text_entry("La CIA hace memes"), "veta": cazador.TEORIAS})
+            self.assertEqual(ideas[0]["veta"], cazador.TEORIAS)
+            self.assertIn("Es una teoría. Trátala así", post.call_args.kwargs["json"]["messages"][1]["content"])
+        self.assertTrue(guionista.is_theory("dicen que la CIA hace memes"))
+        self.assertFalse(guionista.is_theory("Hackearon un casino"))
+
+    def test_boring_ideas_teach_too(self):
+        premiadas.bore(IDEA)
+        self.assertIn("## Ideas que le aburrieron\n\n- La pecera", g.system_prompt())
+        self.assertNotIn("que el usuario premió\n", g.system_prompt())
+        premiadas.award({}, IDEA)  # cambió de opinión
+        self.assertNotIn("le aburrieron\n", g.system_prompt())
+
+    def test_own_command_can_lead(self):
+        self.with_keys()
+        code = "import sys; sys.stdin.buffer.read(); sys.stdout.buffer.write(%r.encode())" % GOOD
+        for leads, command, calls in ((False, code, 1), (True, code, 0), (True, "raise SystemExit('sin cupo')", 1)):
+            g.save_option("comando", {"escribir": [sys.executable, "-c", command], "primero": leads})
+            with mock.patch.object(requests, "post", return_value=reply(content=GOOD)) as post:
+                self.assertEqual(g.ask_ideas(g.text_entry("hola")), [IDEA])
+                self.assertEqual(post.call_count, calls)
 
     def test_no_keys(self):
         with self.assertRaisesRegex(g.GuionlisysError, "Falta una clave"):
