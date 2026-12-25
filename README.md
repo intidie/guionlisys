@@ -78,8 +78,33 @@ escribir.
 ### Avance y estrategias
 
 **En vivo** compara arriba tus últimos 10 reels con los 10 anteriores y dice qué parte falla más. En **Estrategias** pones una en
-prueba: trae cinco y puedes escribir la tuya. Un guion la lleva y el siguiente no, y cuando haya 5 reels de cada lado con más de 7 días dice si
-rinde más, si rinde menos o si todavía puede ser casualidad. La que funcione se queda para siempre con **Usar siempre**.
+prueba: trae seis y puedes escribir la tuya. Un guion la lleva y el siguiente no, y desde 6 reels de cada lado dice si
+funciona, si no o si todavía puede ser casualidad.
+
+Con **Poner en fila** eliges las que siguen. Cuando la que está en prueba se decide, entra sola la siguiente; si la anterior funcionó, queda puesta en
+todos los guiones. **Probar ya** se salta la fila.
+
+Se juzga por la retención: cuánta gente se va en 3 segundos. Pasado el primer día casi no cambia, así que cada reel cuenta a los 2 días, y varía menos
+que las vistas. Las estrategias para la historia se juzgan por los segundos vistos, y las del tema, por cuánto lo comparten o guardan. Pide más margen
+de lo normal porque el resultado se mira muchas veces, y a los 20 reels de cada lado sin diferencia clara te dice que pruebes otra cosa.
+
+### Reels de prueba
+
+Instagram le enseña un [reel de prueba](https://creators.instagram.com/blog/instagram-trial-reels) primero a gente que no te sigue, y no sale en tu perfil. Sirve para comparar dos ganchos de la misma historia:
+
+1. En **Guiones**, pulsa **Crear versión B**. Es el mismo guion con otra primera frase: si uno lleva la estrategia en prueba, el otro no. Solo aparece
+   con las estrategias del gancho.
+2. Haz los dos videos y pulsa **Subir como prueba…** en cada uno, el mismo día. Antes de subir te enseña el archivo y el pie, y pide confirmación.
+3. Cuando cada uno tenga 24 horas y 200 vistas, dice cuál retuvo más. Desde 4 parejas, **Estrategias** las usa para decidir: comparar la misma
+   historia pide menos videos que comparar historias distintas.
+
+Las pruebas no entran en tus puntajes, estadísticas ni pronóstico, porque las ve otro público. Para enseñarle la ganadora a todos, compártela desde la
+app de Instagram (Meta no deja hacerlo desde un programa) y pulsa aquí **Ya la ven todos**, porque Meta tampoco avisa. Tras subir la primera, mira en Instagram que
+salga como prueba: la documentación de Meta solo muestra el modo de prueba con videos que ya están en internet, no con archivos del PC. Instagram enseña menos los videos repetidos, así que haz una sola pareja por historia, con ganchos
+bien distintos.
+
+Hace falta una cuenta profesional pública y los permisos para publicar de [Conectar Instagram](#conectar-instagram). Instagram decide a qué cuentas les
+da los reels de prueba.
 
 ## Si Gemini y Groq se quedan sin cupo
 
@@ -178,11 +203,12 @@ Hacen falta unos 25 reels con más de 7 días. No adivina virales: dice qué esp
 Necesitas una cuenta profesional y una app propia en [Meta for Developers](https://developers.facebook.com/apps/), que puede
 quedarse sin publicar:
 
-1. Crea la app con el caso de uso de la API de Instagram. En **Permisos y funciones**, añade `instagram_manage_insights`.
+1. Crea la app con el caso de uso de la API de Instagram. En **Permisos y funciones**, añade `instagram_manage_insights`. Para subir reels de prueba,
+   añade también `instagram_content_publish` y `pages_read_engagement`.
 2. En **Roles de la aplicación**, añade tu cuenta como evaluador de Instagram y acepta la invitación
    [en Instagram](https://www.instagram.com/accounts/manage_access/).
-3. En **API setup with Unified login**, crea la configuración, añádele `instagram_manage_insights` y genera el token.
-4. Pégalo en **Ajustes → Instagram**. El programa solo lee; no publica ni cambia nada.
+3. En **API setup with Unified login**, crea la configuración, añádele los mismos permisos y genera el token.
+4. Pégalo en **Ajustes → Instagram**. Solo publica cuando pulsas **Subir como prueba…** y confirmas; lo demás es leer.
 
 ## Tus claves y tus datos
 
@@ -194,7 +220,7 @@ Se guardan solo en tu PC, en `%USERPROFILE%\.guionlisys`, fuera de la carpeta de
 
 Los textos, las imágenes, los artículos encontrados y los reels calificados (el pie y sus cifras) se envían a Gemini o a Groq, que es quien responde (o a Claude, si pusiste su clave). El modelo local no
 envía nada, pero antes se prueba con las demás que tengas puestas. Las imágenes van reducidas y sin
-metadatos.
+metadatos. El video de un reel de prueba va directo a Instagram.
 
 ## Cambiar el criterio
 
@@ -218,7 +244,7 @@ python -m venv .venv
 
 ## Pendiente
 
-1. Publicar el reel en Instagram desde aquí.
+1. Publicar en Instagram los reels normales desde aquí (los de prueba ya se puede).
 2. Buscar también en Reddit (bloquea a los programas sin cuenta).
 3. En deiLafe, el programa que hace los videos: escuchar el guion dentro de la herramienta.
 4. En deiLafe: diccionario de pronunciación para Loquendo (se muestra "Facebook", se lee "féisbuk").

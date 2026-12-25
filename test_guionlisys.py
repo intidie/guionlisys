@@ -27,6 +27,7 @@ import oido
 import patrones
 import premiadas
 import pronostico
+import pruebas
 import repetidos
 import respaldo
 import terminal
@@ -492,17 +493,179 @@ class Tests(unittest.TestCase):
         aprendizaje.remove_rule(aprendizaje.rules()[0]["regla"])
         self.assertNotIn("siempre", [r["estado"] for r in estrategias.load()])
 
-    def test_strategy_verdict_waits_for_enough_reels(self):
-        def side(mark, views, start):
-            return [g.new_result(f"{mark}{n}", estrategia=f"{mark}: X", **self.reel(start + n, v)) for n, v in enumerate(views)]
+    def test_strategies_are_judged_by_retention(self):
+        plan = {"nombre": "X", "parte": "gancho"}
 
-        usual = [g.new_result(f"u{n}", **self.reel(100 + n, 1000 + n)) for n in range(20)]
-        few = estrategias.outcome(usual + side("con", [4000] * 4, 0) + side("sin", [1000] * 6, 50), "X")
-        self.assertEqual((few["faltan"], few["veces"], few["con"]["reels"], few["sin"]["reels"]), (1, None, 4, 6))
-        good = estrategias.outcome(usual + side("con", [4000, 3900, 4100, 4200, 3800], 0) + side("sin", [1000, 990, 1100, 950, 1000], 50), "X")
-        self.assertTrue(good["claro"] and good["veces"] > 1.5)
-        same = estrategias.outcome(usual + side("con", [500, 3000, 900, 1500, 700], 0) + side("sin", [800, 2500, 600, 1700, 900], 50), "X")
-        self.assertFalse(same["claro"])
+        def side(mark, skips, start, **more):
+            return [g.new_result(f"{mark}{n}", estrategia=f"{mark}: X", **self.reel(start + n, 1000, **{"salto": v, "segundos": 10, **more})) for n, v in enumerate(skips)]
+
+        dice = random.Random(2)
+        usual = [g.new_result(f"u{n}", **self.reel(100 + n, 1000 + n, salto=dice.gauss(50, 9), segundos=dice.gauss(11, 3))) for n in range(40)]
+        few = estrategias.outcome(usual + side("con", [30] * 4, 0) + side("sin", [60] * 8, 50), plan)
+        self.assertEqual((few["faltan"], few["claro"], few["con"]["reels"], few["sin"]["reels"]), (2, False, 4, 8))
+        good = estrategias.outcome(usual + side("con", [38, 41, 35, 44, 40, 39], 0) + side("sin", [55, 58, 52, 60, 54, 57], 50), plan)
+        self.assertEqual((good["medida"], good["claro"], good["mejor"], round(good["con"]["valor"])), ("salto", True, True, 40))
+        bad = estrategias.outcome(usual + side("sin", [38, 41, 35, 44, 40, 39], 0) + side("con", [55, 58, 52, 60, 54, 57], 50), plan)
+        self.assertEqual((bad["claro"], bad["mejor"]), (True, False))
+        # Seis contra seis con poca diferencia: aunque sean muy parejos entre sí, se compara con lo que varían todos sus reels.
+        near = estrategias.outcome(usual + side("con", [45] * 6, 0) + side("sin", [51] * 6, 50), plan)
+        self.assertEqual((near["claro"], near["mejor"], near["fin"]), (False, True, False))
+        self.assertGreater(near["harian"], 12)
+        # El guion corto se juzga por cuánto lo ven, no por el gancho.
+        story = estrategias.outcome(usual + side("con", [50] * 8, 0, segundos=18) + side("sin", [30] * 8, 50, segundos=9), {**plan, "parte": "historia"})
+        self.assertEqual((story["medida"], story["claro"], story["mejor"], round(story["con"]["valor"])), ("segundos", True, True, 18))
+        # Con dos días basta; los de hoy no cuentan todavía.
+        for days, counted in ((0, 0), (1, 0), (2, 6), (5, 6)):
+            day = f"{datetime.now() - timedelta(days=days):%Y-%m-%d}"
+            self.assertEqual(estrategias.outcome([{**r, "fecha": day} for r in side("con", [40] * 6, 0)], plan)["con"]["reels"], counted, days)
+
+    def ready_script(self, hook="Un casino perdió todo por una pecera", **more):
+        text = hook + ". [foto de una pecera] El termómetro estaba en internet y por ahí entraron a robar la lista de apostadores. ¿Usted qué tiene conectado?"
+        return {"fecha": "2026-01-01 10:00", "titulo": "La pecera", "gancho": hook, "guion": text, "pie": "Pie", "tono": "Serio", "enfoque": "", "otros_ganchos": ["Otro gancho"],
+                "fuentes": [], "avisos": [], "respaldo": [], "palabras": 30, "segundos": 8, "modelo": "x", "fallos": ["Tiene 9 palabras"], "estrategia": "", **more}
+
+    def test_trial_reel_is_uploaded_once_and_only_to_meta(self):
+        g.ENV_FILE.write_text("INSTAGRAM_TOKEN=secreto\n".replace("INSTAGRAM_TOKEN", g.INSTAGRAM), encoding="utf-8")
+        g.DATA.mkdir()
+        instagram.note(cuenta="77")
+        video, sent = self.dir / "v.mp4", []
+        video.write_bytes(b"video de mentira")
+        address = "https://rupload.facebook.com/ig-api-upload/v27.0/55"
+
+        def answer(body, status=200):
+            r = mock.Mock(status_code=status)
+            r.json.return_value = body
+            return r
+
+        def post(url, data=None, headers=None, timeout=0):
+            sent.append((url, data if isinstance(data, dict) else data.read(), headers))
+            return answer({"success": True} if "rupload" in url else {"id": "900"} if "publish" in url else {"id": "55", "uri": address})
+
+        states = iter(["IN_PROGRESS", "FINISHED"])
+
+        def get(url, params=None, timeout=0, headers=None):
+            return answer({"status_code": next(states)} if url.endswith("/55") else {"permalink": "https://www.instagram.com/reel/x/"})
+
+        with mock.patch.object(requests, "post", side_effect=post), mock.patch.object(requests, "get", side_effect=get), mock.patch.object(pruebas.time, "sleep"):
+            done = pruebas.publish(self.ready_script(), video)
+            self.assertEqual((done["reel"], done["enlace"], done["abierto"]), ("900", "https://www.instagram.com/reel/x/", False))
+            self.assertEqual([u.rpartition("/")[2] for u, *_ in sent], ["media", "55", "media_publish"])
+            self.assertEqual((sent[0][1]["media_type"], json.loads(sent[0][1]["trial_params"]), sent[0][1]["caption"]), ("REELS", {"graduation_strategy": "MANUAL"}, "Pie"))
+            self.assertEqual((sent[1][1], sent[1][2]["file_size"], sent[1][2]["Authorization"]), (b"video de mentira", "16", "OAuth secreto"))
+            self.assertNotIn("secreto", pruebas.trials_file().read_text(encoding="utf-8"))
+            for again in (self.ready_script(), self.ready_script("Otro gancho distinto")):  # ni el mismo guion ni el mismo video
+                with self.assertRaises(g.GuionlisysError):
+                    pruebas.publish(again, video)
+            self.assertEqual(len(sent), 3)
+            address = "https://malo.example/ig-api-upload/55"
+            video.write_bytes(b"otro video")
+            with self.assertRaisesRegex(g.GuionlisysError, "dirección"):
+                pruebas.publish(self.ready_script("Otro gancho distinto"), video)
+            self.assertEqual(len(sent), 4)  # el token no salió hacia allá
+        denied = answer({"error": {"code": 10, "message": "no permission"}}, 400)
+        with mock.patch.object(requests, "post", return_value=denied), self.assertRaisesRegex(g.GuionlisysError, "instagram_content_publish"):
+            pruebas.publish(self.ready_script("Otro gancho distinto"), video)
+        with mock.patch.object(requests, "post", side_effect=requests.ConnectionError) as cut, self.assertRaisesRegex(g.GuionlisysError, "Mira en tu cuenta"):
+            pruebas.publish(self.ready_script("Otro gancho distinto"), video)
+        self.assertEqual(cut.call_count, 1)  # repetirlo podría publicarlo dos veces
+        with self.assertRaisesRegex(g.GuionlisysError, "mp4"):
+            pruebas.check_file(self.dir / "v.avi")
+
+    def trial(self, reel, mark, pair, skip, hours=30, views=900, **more):
+        return {"reel": reel, "gancho": f"Gancho {reel}", "titulo": "T", "estrategia": f"{mark}: X", "pareja": pair, "enlace": "", "huella": reel, "abierto": False,
+                "subido": (datetime.now(timezone.utc) - timedelta(hours=hours)).isoformat(), "datos": {"vistas": views, "salto": skip}, **more}
+
+    def test_trial_reels_stay_out_of_the_statistics(self):
+        g.write_json(pruebas.trials_file(), [self.trial("1", "con", "p", 40), self.trial("2", "sin", "p", 50), self.trial("3", "sin", "", 50, hours=900), self.trial("5", "con", "", 44, hours=80),
+                                             self.trial("6", "con", "", 44, hours=80, views=90)])
+        pruebas.opened("2")  # ya lo compartió con todos: es un reel más
+        listed = [{"reel": n} for n in "123456"]
+        with mock.patch.object(instagram, "call", return_value={"permalink": "https://x"}), \
+                mock.patch.object(instagram, "insights", return_value={"vistas": 1200, "salto": 38}) as read:
+            self.assertEqual([r["reel"] for r in pruebas.refresh("t", listed)], ["2", "4"])
+            self.assertEqual([c.args[0] for c in read.call_args_list], ["1", "6"])  # ni el que ya ven todos, ni los viejos, ni el que ya tiene lo que hacía falta
+        kept = {t["reel"]: t for t in pruebas.load()}
+        self.assertEqual((kept["1"]["datos"]["salto"], kept["2"]["datos"]["salto"], kept["2"]["abierto"]), (38, 50, True))
+
+    def test_pairs_compare_the_same_story(self):
+        plan = {"nombre": "X", "parte": "gancho"}
+
+        def twins(gaps, **more):
+            g.write_json(pruebas.trials_file(), [t for n, gap in enumerate(gaps) for t in (self.trial(f"a{n}", "con", f"p{n}", 45 + n + gap, **more), self.trial(f"b{n}", "sin", f"p{n}", 45 + n))])
+            return estrategias.verdict([], plan)
+
+        good = twins([-15, -12, -18, -14, -16])
+        self.assertEqual((good["por"], good["claro"], good["mejor"]), ("parejas", True, True))
+        self.assertEqual(twins([15, 12, 18, 14, 16])["mejor"], False)
+        self.assertFalse(twins([-5, 4, -6, 3, 2])["claro"])
+        for few in (twins([-20, -20, -20]), twins([-20] * 6, hours=5), twins([-20] * 6, views=50)):  # pocas, muy nuevas o casi sin vistas
+            self.assertEqual((few["claro"], few["por"]), (False, "reels"))
+
+    def test_queue_moves_on_by_itself(self):
+        g.DATA.mkdir()
+        first, second, third = (p[0] for p in estrategias.PROPUESTAS[:3])
+        state = lambda: {r["nombre"]: r["estado"] for r in estrategias.load() if r["estado"] != "idea"}
+        for name in (second, first, third):
+            estrategias.queue(name)
+        self.assertEqual([(r["nombre"], r["estado"]) for r in estrategias.load()][:3], [(second, "prueba"), (first, "fila"), (third, "fila")])
+        self.assertEqual(estrategias.decide([]), "")
+        verdict = lambda **found: mock.patch.object(estrategias, "verdict", return_value={"claro": False, "mejor": None, "fin": False, **found})
+        with verdict(claro=True, mejor=True):
+            self.assertIn(f"Ahora se prueba «{first}»", estrategias.decide([]))
+        self.assertEqual(state(), {first: "prueba", third: "fila", second: "siempre"})
+        self.assertEqual(len(aprendizaje.rules()), 1)
+        with verdict(fin=True):
+            self.assertIn("no se notó", estrategias.decide([]))
+        with verdict(claro=True, mejor=False):
+            self.assertIn("Ya no quedan", estrategias.decide([]))
+        self.assertEqual(state(), {second: "siempre"})
+        self.assertEqual({r["nota"] for r in estrategias.load() if r["nota"]}, {"funcionó", "no se notó", "no funcionó"})
+        estrategias.test(first)  # puesta a mano y sin nadie esperando: no se decide sola
+        with verdict(claro=True, mejor=True):
+            self.assertEqual(estrategias.decide([]), "")
+        estrategias.queue(third)
+        estrategias.test(first, False)
+        self.assertEqual(state(), {third: "prueba", second: "siempre"})
+
+    def test_version_b_only_changes_the_hook(self):
+        self.with_keys()
+        name = estrategias.PROPUESTAS[0][0]
+        base = self.ready_script(estrategia=f"sin: {name}")
+        guionista.save([base])
+        g.add_result(base["titulo"], base["gancho"], base["pie"], base["estrategia"])
+        hooks = {"ganchos": [base["gancho"], "Le robaron 900 millones a un casino", "¿Sabías que un termómetro robó un casino?", "Un termómetro vació un casino"]}
+        with mock.patch.object(requests, "post", return_value=reply(content=json.dumps(hooks))) as post:
+            done = guionista.twin(base)
+        self.assertEqual(done["gancho"], "Un termómetro vació un casino")  # ni el mismo, ni cifras nuevas, ni frases de robot
+        self.assertEqual(done["guion"].partition("]")[2], base["guion"].partition("]")[2])
+        self.assertEqual((done["estrategia"], done["titulo"], done["version"]), (f"con: {name}", "La pecera (B)", "B"))
+        self.assertIn(estrategias.PROPUESTAS[0][2], json.dumps(post.call_args.kwargs["json"], ensure_ascii=False))
+        kept = guionista.load()
+        self.assertEqual([s["gancho"] for s in kept], [done["gancho"], base["gancho"]])
+        self.assertEqual({k: v for k, v in kept[1].items() if k != "pareja"}, base)  # el original no se toca
+        self.assertEqual(kept[0]["pareja"], kept[1]["pareja"])
+        self.assertEqual({r["estrategia"] for r in g.load_results()}, {f"con: {name}", f"sin: {name}"})
+        self.assertEqual(aprendizaje.repeated([done] * 15 + [base] * 3), aprendizaje.repeated([base] * 3))  # no cambia lo que lee la IA
+        with self.assertRaises(g.GuionlisysError):
+            guionista.twin(kept[1])
+        self.assertEqual(guionista.with_hook({**base, "guion": base["gancho"] + " [foto]. Sigue."}, "¿Y su pecera?")["guion"], "¿Y su pecera? [foto] Sigue.")
+        # Al publicar las dos, cada una encuentra su reel aunque digan casi lo mismo.
+        reels = [instagram.own_entry(self.reel(n, 100, "2999-01-01", f"Algo {n}")) for n in (1, 2)]
+        g.save_results(reels + g.load_results())
+        g.write_json(oido.heard_file(), {"1": guionista.without_clues(done["guion"]), "2": guionista.without_clues(base["guion"])})
+        oido.match()
+        self.assertEqual({r["reel"]: r["gancho"] for r in g.load_results() if r["reel"]}, {"1": done["gancho"], "2": base["gancho"]})
+
+    def test_looking_after_every_reel_does_not_invent_winners(self):
+        dice, wrong, found = random.Random(5), 0, 0
+        usual = [g.new_result(f"u{n}", **self.reel(100 + n, 1000, salto=dice.gauss(50, 9))) for n in range(50)]
+        for effect in (0, -12):
+            for _ in range(40):
+                reels = [g.new_result(f"{n}", estrategia=f"{'con' if n % 2 else 'sin'}: X", **self.reel(n, 1000, salto=dice.gauss(50 + effect * (n % 2), 9))) for n in range(40)]
+                clear = any(estrategias.outcome(usual + reels[:size], {"nombre": "X", "parte": ""})["claro"] for size in range(12, 41, 2))
+                wrong, found = wrong + (clear and not effect), found + bool(clear and effect)
+        self.assertLessEqual(wrong, 6)
+        self.assertGreaterEqual(found, 34)
 
     def test_progress_compares_the_last_reels(self):
         days = [f"2026-01-{n + 1:02}" for n in range(20)]
@@ -723,6 +886,7 @@ class Tests(unittest.TestCase):
             script = guionista.load()[0]
             self.assertTrue(script["guion"].startswith(start), script["guion"])
             self.assertEqual((script["gancho"], g.load_results()[0]["gancho"], len(set(script["otros_ganchos"]))), (hook, hook, 2))
+        self.assertEqual(script["guion"], "Su tele lo espía [foto de una tele]. Ni mierda.")  # ir y volver lo deja igual
         plain = {**script, "guion": "Su tele lo espía. Ni mierda."}
         guionista.save([plain])
         guionista.use_hook(plain, "Lo venden")

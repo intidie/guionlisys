@@ -164,7 +164,7 @@ def _merge(found: List[Dict[str, Any]], title: str) -> None:
 
 def repeated(scripts: List[Dict[str, Any]]) -> List[str]:
     """Los fallos que más repite el primer borrador en los últimos guiones, para que los evite de entrada."""
-    counted = Counter(kind for s in scripts[:ULTIMOS] for kind in {fault(p) for p in s.get("fallos") or []})
+    counted = Counter(kind for s in [s for s in scripts if not s.get("version")][:ULTIMOS] for kind in {fault(p) for p in s.get("fallos") or []})
     return [kind for kind, times in counted.most_common(3) if times >= 3]
 
 

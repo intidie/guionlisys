@@ -399,26 +399,89 @@ def save(scripts: List[Dict[str, Any]]) -> None:
     g.write_json(scripts_file(), scripts)
 
 
-def use_hook(script: Dict[str, Any], hook: str) -> None:
-    """Cambia el gancho del guion por otro de los propuestos. También en Resultados: así se aprende del que se grabó."""
-    old = script["gancho"]
-    opening = re.match(re.escape(old.rstrip(".!")) + r"[.!]?", script["guion"], re.I)
+def with_hook(script: Dict[str, Any], hook: str) -> Dict[str, Any]:
+    """El mismo guion con otro gancho."""
+    opening = re.match(re.escape(script["gancho"].rstrip(".!")) + r"[.!]?", script["guion"], re.I)
     if not opening:
         raise g.GuionlisysError("El guion ya no empieza por su gancho. Cámbialo a mano en deiLafe.")
     rest = script["guion"][opening.end():]
-    scripts, results = load(), g.load_results()
-    place = scripts.index(script)
-    # Si detrás viene la pista visual, el punto va después de ella.
-    closed = hook[-1:] in "!?" or re.match(r"\s*\[[^\]]*\]\s*[.!?]", rest)
+    # Con pista visual detrás, el punto va después de ella; «?» y «!», antes, y ya cierran la frase.
+    clue, asks = re.match(r"\s*\[[^\]]*\]", rest), hook[-1:] in "!?"
+    if clue:
+        tail = rest[clue.end():]
+        if asks:
+            tail = re.sub(r"^\s*\.", "", tail)
+        elif opening.group()[-1:] in "!?" and not re.match(r"\s*[.!?]", tail):
+            tail = "." + tail
+        rest = clue.group() + tail
+    closed = asks or re.match(r"\s*\[[^\]]*\]\s*[.!?]", rest)
     text = hook.rstrip(".") + ("" if closed else ".") + rest
-    changed = {**script, "gancho": hook, "guion": text, "otros_ganchos": [old if h == hook else h for h in script["otros_ganchos"]],
-               "palabras": spoken(text), "segundos": round(spoken(text) / POR_SEGUNDO)}
-    scripts[place] = changed
+    return {**script, "gancho": hook, "guion": text, "palabras": spoken(text), "segundos": round(spoken(text) / POR_SEGUNDO)}
+
+
+def use_hook(script: Dict[str, Any], hook: str) -> None:
+    """Cambia el gancho del guion por otro de los propuestos. También en Resultados: así se aprende del que se grabó."""
+    old, changed = script["gancho"], with_hook(script, hook)
+    scripts, results = load(), g.load_results()
+    changed["otros_ganchos"] = [old if h == hook else h for h in script["otros_ganchos"]]
+    scripts[scripts.index(script)] = changed
     save(scripts)
     for item in results:
         if item["gancho"] == old:
             item["gancho"] = hook
     g.save_results(results)
+
+
+# ---------------------------------------------------------------- la versión B
+
+def tested(script: Dict[str, Any]) -> Dict[str, Any] | None:
+    """La estrategia de gancho que se probaba al escribirlo, o None. Las otras cambian más que la primera frase: no sirven para comparar dos versiones."""
+    name = script.get("estrategia", "").partition(": ")[2]
+    return next((p for p in estrategias.load() if p["nombre"] == name and estrategias.JUEZ.get(p["parte"], "salto") == "salto"), None)
+
+
+def twin(script: Dict[str, Any], on_step: Callable[[str], None] = lambda _: None) -> Dict[str, Any]:
+    """La misma historia con otro gancho: si el guion no llevaba la estrategia, este la lleva, y al revés. El guion original no se toca."""
+    plan = tested(script)
+    if not plan or script.get("pareja"):
+        raise g.GuionlisysError("Este guion no está probando un gancho, o ya tiene su versión B.")
+    add = script["estrategia"].startswith("sin: ")
+    talk = without_clues(script["guion"])
+    ask = (f"<guion>\n{talk}\n</guion>\n\nEste guion ya está aprobado. Escribe otros ganchos para él: solo la primera frase, que hoy es «{script['gancho']}». "
+           "Lo que sigue no cambia, así que tiene que pegar con la segunda frase. Usa solo hechos que estén en el guion.\n"
+           + (f"Cada gancho tiene que cumplir esta estrategia, por encima de la guía: {plan['instruccion']}\n" if add else
+              f"Escríbelos como lo harías siempre, siguiendo la guía, pero sin usar esta estrategia: {plan['instruccion']}\n")
+           + "Que se note la diferencia con el de ahora: se van a comparar los dos.\n"
+           'Responde solo con JSON: {"ganchos": ["5 ganchos distintos de máximo 10 palabras, el mejor primero"]}')
+
+    def fits(hook: str) -> bool:
+        return (3 <= len(hook.split()) <= 11 and cazador.plain(hook) != cazador.plain(script["gancho"]) and cazador.numbers(hook) <= cazador.numbers(talk)
+                and not any(rule.search(hook) for rule in (A_ROBOT, OTRA_VOZ, CEBO)) and not re.search(r"\binti\s?net\b", hook, re.I))
+
+    def parse(raw: str) -> str:
+        hooks = [" ".join(without_clues(str(h)).split()) for h in json.loads(raw[raw.find("{"):raw.rfind("}") + 1])["ganchos"]]
+        return next(h for h in hooks if fits(h))
+
+    def attempt(raw: str) -> str:
+        try:
+            return parse(raw)
+        except StopIteration as exc:
+            raise ValueError("ningún gancho cumple") from exc
+
+    system = "\n\n".join(filter(None, (style(), aprendizaje.prompt(load()), g.lessons(g.load_results(), short=True))))
+    hook = g.ask_ai([{"role": "system", "content": system}, {"role": "user", "content": ask}], attempt,
+                    lambda name: on_step(f"Escribiendo la versión B con {name}…"), timeout=ESPERA * 2, best=True)
+    pair = f"{datetime.now():%Y%m%d%H%M%S}-{random.randrange(1000):03}"
+    done = {**with_hook(script, hook), "titulo": f"{script['titulo']} (B)", "fecha": f"{datetime.now():%Y-%m-%d %H:%M}", "otros_ganchos": [], "fallos": [],
+            "estrategia": f"{'con' if add else 'sin'}: {plan['nombre']}", "pareja": pair, "version": "B"}
+    scripts = load()
+    place = next((n for n, s in enumerate(scripts) if s["gancho"] == script["gancho"]), None)
+    if place is None:
+        raise g.GuionlisysError("Ese guion ya no está en la lista.")
+    scripts[place] = {**scripts[place], "pareja": pair}
+    save(scripts[:place] + [done] + scripts[place:])
+    g.add_result(done["titulo"], done["gancho"], done["pie"], done["estrategia"])
+    return done
 
 
 # ---------------------------------------------------------------- deiLafe

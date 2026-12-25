@@ -1,6 +1,6 @@
 """Lee en Instagram cómo le fue a cada reel y lo pasa a Resultados.
 
-Usa la API oficial de Meta (graph.facebook.com) con el token que el usuario pega en Ajustes. Solo lee.
+Usa la API oficial de Meta (graph.facebook.com) con el token que el usuario pega en Ajustes. Aquí solo se lee; lo único que publica está en ``pruebas.py``.
 """
 from __future__ import annotations
 
@@ -70,6 +70,21 @@ def call(path: str, token: str, **params: Any) -> Dict[str, Any]:
                 raise g.GuionlisysError("No hay conexión con Instagram.") from exc
         except (requests.RequestException, ValueError) as exc:  # caracteres que no caben en un token
             raise ApiError(190, explain(190, 0)) from exc
+    return answer(reply, token)
+
+
+def send(path: str, token: str, **data: str) -> Dict[str, Any]:
+    """Un envío. No se repite si se corta: puede que sí haya llegado, y se publicaría dos veces."""
+    import requests
+
+    try:
+        reply = requests.post(f"{API}/{path}", data=data, timeout=60, headers={"Authorization": f"Bearer {token}"})
+    except requests.RequestException as exc:
+        raise g.GuionlisysError("Se cortó la conexión con Instagram. Mira en tu cuenta si se publicó antes de volver a subirlo.") from exc
+    return answer(reply, token)
+
+
+def answer(reply: Any, token: str) -> Dict[str, Any]:
     try:
         data = reply.json()
     except ValueError:
@@ -79,7 +94,7 @@ def call(path: str, token: str, **params: Any) -> Dict[str, Any]:
     if reply.status_code != 200 or "error" in data:
         error = data.get("error") or {}
         code = int(error.get("code") or 0)
-        message = explain(code, reply.status_code, str(error.get("message") or "").replace(token, "…"))
+        message = explain(code, reply.status_code, str(error.get("error_user_msg") or error.get("message") or "").replace(token, "…"))
         raise (Blocked if message.startswith("Meta bloqueó") else ApiError)(code, message)
     return data
 

@@ -15,12 +15,14 @@ from PIL import Image
 from tkinterdnd2 import DND_FILES, TkinterDnD
 
 import analisis
+import estrategias
 import graficas
 import guionlisys as g
 import instagram
 import oido
 import patrones
 import pronostico
+import pruebas
 from estilo import C, QUIET, UI, Cards, Page
 from ventana_ajustes import Settings
 from ventana_estrategias import Strategies
@@ -234,8 +236,11 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper, Cards):
                 self._busy(False)
                 return
             self._busy(False)
+            decided = self._try(lambda: estrategias.decide(g.load_results()))
             self.changed(besides="" if found else "Ideas")
-            if found:
+            if decided:
+                self.say(decided, "ok")
+            elif found:
                 self.say("Reconocí el reel de " + ", ".join(f"«{title}»" for title in found) + ". Ya cuenta con su guion.", "ok")
             elif not only_new:
                 self.say(f"Instagram: {len(reels)} reels leídos." if reels else "Tu cuenta no tiene reels todavía.", "ok")
@@ -243,7 +248,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper, Cards):
             self.study()
 
         def read() -> List[Dict[str, Any]]:
-            reels = instagram.fetch(token, days=instagram.FRESCOS if only_new else 0)
+            reels = pruebas.refresh(token, instagram.fetch(token, days=instagram.FRESCOS if only_new else 0))
             oido.listen(reels)
             return reels
 

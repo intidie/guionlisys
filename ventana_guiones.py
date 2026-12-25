@@ -3,6 +3,9 @@ from __future__ import annotations
 
 import tkinter as tk
 import webbrowser
+from pathlib import Path
+from tkinter import filedialog, messagebox
+from tkinter import font as tkfont
 from typing import Any, Dict, List
 
 import customtkinter as ctk
@@ -11,6 +14,7 @@ import aprendizaje
 import guionista
 import guionlisys as g
 import instagram
+import pruebas
 from estilo import C, CHECK, FIELD, PRIMARY, QUIET, UI, Page, renew, scale
 from tabla import Table
 
@@ -34,9 +38,11 @@ class Scripts(Page):
         self.detail = ctk.CTkScrollableFrame(self.body, fg_color=C["bg"], scrollbar_button_color=C["line"], corner_radius=0)
         self.detail.grid(row=0, column=1, sticky="nsew")
         self.chosen = ""
+        self.working = ""  # el guion que se está subiendo o del que se escribe la versión B: de uno en uno
 
     def fill(self) -> None:
         self.scripts = guionista.load()
+        self.trials = {t["gancho"]: t for t in self.guard(pruebas.load) or []}
         self.reels = {r["gancho"]: r for r in g.load_results() if r["reel"] and r["gancho"]}
         self.list.show([{"titulo": s["titulo"], "estado": self._state(s)[0], "color": self._state(s)[1]} for s in self.scripts])
         if not self.scripts:
@@ -48,7 +54,7 @@ class Scripts(Page):
     def _state(self, script: Dict[str, Any]) -> tuple:
         reel = self.reels.get(script["gancho"])
         if not reel:
-            return "por grabar", "text"
+            return ("en prueba", "muted") if script["gancho"] in self.trials else ("por grabar", "text")
         return (f"{instagram.number(reel['datos']['vistas'], 'vistas')} vistas" if reel["datos"].get("vistas") else "publicado"), "ok"
 
     def newest(self) -> None:
@@ -80,7 +86,8 @@ class Scripts(Page):
             button.configure(command=lambda b=button, v=value: self.copy(b, v))
         self.link(foot, "Borrar", lambda: self.remove(script), side="right")
         self._read(box, script["guion"], 15)
-        if script["otros_ganchos"]:
+        self._trial(box, script)
+        if script["otros_ganchos"] and script["gancho"] not in self.trials:
             self.text(box, "Otros ganchos para probar", "muted", 12, pady=(4, 2))
             for hook in script["otros_ganchos"]:
                 line = self.row(box, pady=1)
@@ -102,6 +109,95 @@ class Scripts(Page):
             if url.startswith(("https://", "http://")):
                 self.link(links, url.split("/")[2].removeprefix("www."), lambda u=url: webbrowser.open(u), "ok")
 
+    # -------------------------------------------------------------- reel de prueba
+
+    def _trial(self, box: Any, script: Dict[str, Any]) -> None:
+        """Subir el video como prueba, crear la versión B y ver cuál de las dos retuvo más."""
+        trial, plan = self.trials.get(script["gancho"]), self.guard(lambda: guionista.tested(script))
+        if script["gancho"] in self.reels and not trial:
+            return  # ya se publicó: otra vez el mismo video, Instagram lo frena
+        other = next((s for s in self.scripts if s.get("pareja") and s["pareja"] == script.get("pareja") and s is not script), None)
+        self.text(box, "Reel de prueba", "muted", 12, pady=(4, 2))
+        if trial:
+            numbers = trial["datos"]
+            said = (f"{instagram.number(numbers['vistas'], 'vistas')} vistas · se va el {numbers['salto']:.0f}% en 3 s · ven {instagram.number(numbers.get('segundos', 0), 'segundos')} s"
+                    if "salto" in numbers and "vistas" in numbers else "Instagram todavía no da números.")
+            hours = pruebas.age(trial)
+            self.text(box, f"Subido hace {hours:.0f} h. {said}" if hours < 48 else f"Subido hace {hours / 24:.0f} días. {said}")
+            if trial["abierto"]:
+                self.text(box, "Ya la ven todos: desde ahora es un reel más en tus números.", "muted", 12)
+            rival = self.trials.get(other["gancho"]) if other else None
+            if rival:
+                self.text(box, *self._duel(trial, rival), 12)
+        else:
+            self.text(box, "Instagram se lo enseña primero a quien no te sigue y no sale en tu perfil.", "faint", 12)
+        foot = self.row(box, padx=16, pady=(6, 8))
+        if not trial:
+            up = self.button(foot, "Subiendo…" if self.working == script["gancho"] else "Subir como prueba…", lambda: self.upload(script), width=150)
+            up.configure(state="disabled" if self.working else "normal")
+        elif trial["enlace"].startswith("https://"):
+            self.link(foot, "Ver el reel", lambda: webbrowser.open(trial["enlace"]), "ok")
+        if trial and not trial["abierto"]:
+            self.link(foot, "Ya la ven todos", lambda: self.shared(trial), "muted", padx=(6, 0))
+        if other:
+            self.link(foot, f"Ir a la versión {other.get('version') or 'A'}", lambda: self.go(other), "text", padx=(6, 0))
+        elif plan and not trial:
+            twin = self.button(foot, "Crear versión B", lambda: self.pair(script), width=130, padx=(8, 0))
+            twin.configure(state="disabled" if self.working else "normal")
+            self.text(box, f"La B es la misma historia con otro gancho, para probar «{plan['nombre']}». Sube las dos el mismo día y se ve cuál retiene más.", "faint", 12, pady=(0, 6))
+
+    @staticmethod
+    def _duel(trial: Dict[str, Any], rival: Dict[str, Any]) -> tuple:
+        if not pruebas.ready(trial) or not pruebas.ready(rival):
+            return f"Para comparar las dos hacen falta {pruebas.HORAS} horas y {pruebas.VISTAS} vistas en cada una.", "faint"
+        gap = trial["datos"]["salto"] - rival["datos"]["salto"]
+        if abs(gap) < 3:
+            return "Las dos retuvieron casi igual.", "muted"
+        return (f"Esta retuvo {'más' if gap < 0 else 'menos'} que la otra: se fue el {trial['datos']['salto']:.0f}% contra el {rival['datos']['salto']:.0f}%. "
+                + ("Para mostrarla a todos, compártela desde la app de Instagram." if gap < 0 and not trial["abierto"] else "")).strip(), "ok" if gap < 0 else "warn"
+
+    def shared(self, trial: Dict[str, Any]) -> None:
+        pruebas.opened(trial["reel"])
+        self.app.changed("Guiones", "Estrategias")
+        self.app.say("Anotado. En la próxima lectura entra en Reels como uno normal.", "ok")
+
+    def go(self, script: Dict[str, Any]) -> None:
+        self.after(10, lambda: self.list.pick(self.scripts.index(script)))  # después: no se puede destruir el enlace que se está pulsando
+
+    def upload(self, script: Dict[str, Any]) -> None:
+        if self.working:
+            return
+        if not g.instagram_token():
+            self.app.open("Ajustes")
+            self.app.say("Para subir reels hace falta el token de Instagram.", "warn")
+            return
+        path = filedialog.askopenfilename(parent=self, title=f"El video de «{script['titulo']}»", filetypes=[("Video", " ".join(f"*{t}" for t in pruebas.TIPOS))])
+        if not path or not messagebox.askyesno("Subir a Instagram", f"Se va a publicar en tu Instagram como reel de prueba:\n\n{Path(path).name}\n\nGancho: {script['gancho']}\n\n"
+                                               "Lo verán personas que no te siguen. ¿Lo subo?" + ("" if pruebas.load() else "\n\nEs la primera prueba: súbela con un "
+                                               "video que no te importe que vea todo el mundo, por si Instagram no respeta que es de prueba."), parent=self):
+            return
+        self._work(script, lambda step: pruebas.publish(script, Path(path), step), "Subida. Mira en Instagram que salga como reel de prueba; si la ve todo el mundo, pulsa «Ya la ven todos».")
+
+    def pair(self, script: Dict[str, Any]) -> None:
+        if not self.working and self.app.ready():
+            self._work(script, lambda step: guionista.twin(script, step), "Versión B lista. Solo cambia la primera frase: graba esa y deja el resto igual.")
+
+    def _work(self, script: Dict[str, Any], action: Any, said: str) -> None:
+        self.working = script["gancho"]
+        self.after(10, self.refresh)
+
+        def done(result: Dict[str, Any] | None, error: Exception | None) -> None:
+            self.working = ""
+            if result and result.get("version"):
+                self.chosen = result["fecha"] + result["titulo"]
+            self.app.changed("Guiones", "Reels", "Estrategias")
+            if error:
+                self.app.say(str(error) if isinstance(error, (g.GuionlisysError, OSError)) else f"No se pudo: {type(error).__name__}", "err")
+            else:
+                self.app.say(said, "ok")
+
+        self.app.background.start(lambda: action(lambda m: self.app.background.send(self.app.say, m)), done)
+
     def _read(self, parent: Any, content: str, size: int) -> None:
         """Un texto entero a la vista, que se puede seleccionar."""
         by = scale(parent)
@@ -111,9 +207,13 @@ class Scripts(Page):
         area.configure(state="disabled")
         area.pack(fill="x", padx=round(16 * by), pady=(round(8 * by), round(10 * by)))
 
+        line = tkfont.Font(font=area.cget("font")).metrics("linespace")
+
         def grow(_event: Any = None) -> None:
-            lines = area.count("1.0", "end", "displaylines")
-            lines = lines[0] if isinstance(lines, tuple) else lines
+            # En píxeles: el alto en renglones no cuenta el aire que se les pone en medio y se comería el último.
+            tall = area.count("1.0", "end", "update", "ypixels")
+            tall = tall[-1] if isinstance(tall, tuple) else tall
+            lines = -(-(tall or 0) // line)
             if lines and lines != int(area.cget("height")):
                 area.configure(height=lines)
 

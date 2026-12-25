@@ -21,7 +21,7 @@ APIS = (("GEMINI_API_KEY", "Gemini", "La principal: texto e imágenes. Gratis, c
          "https://console.groq.com/keys"),
         (g.CLAUDE_KEY, "Claude (opcional, de pago)", "Entra si Gemini y Groq se quedan sin cupo. Se paga por uso: calcula entre 10 y 50 "
          "centavos de dólar por guion.", "https://platform.claude.com/settings/keys"),
-        (g.INSTAGRAM, "Instagram (opcional)", "Para leer cómo le fue a cada reel. Es el token de tu app de Meta; solo se lee.",
+        (g.INSTAGRAM, "Instagram (opcional)", "Para leer cómo le fue a cada reel y, si se lo pides, subir reels de prueba. Es el token de tu app de Meta.",
          "https://developers.facebook.com/apps/"))
 AUTOMATICO = "Elegir solo"
 

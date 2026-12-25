@@ -12,6 +12,7 @@ from typing import Any, Dict, List, Tuple
 import guionista
 import guionlisys as g
 import instagram
+import pruebas
 
 URL = "https://api.groq.com/openai/v1/audio/transcriptions"
 MODELO = "whisper-large-v3-turbo"
@@ -77,19 +78,27 @@ def store(reels: List[Dict[str, Any]], only_new: bool = False) -> List[str]:
 
 
 def match() -> None:
-    """Une cada guion pendiente con el reel en el que se oye."""
-    results, texts, found = g.load_results(), heard(), False
+    """Une cada guion pendiente con el reel en el que se oye. Si hay dos versiones, manda el gancho: es en lo único que cambian."""
+    results, texts, likely = g.load_results(), heard(), []
+    sure = {t["reel"]: t["gancho"] for t in pruebas.load()}  # los subidos desde aquí ya se sabe de qué guion son
+    free = [r for r in results if r["reel"] and not r["gancho"] and not r["oculto"]]
     for item, script in waiting(results):
-        said = instagram.words(guionista.without_clues(script["guion"]))
-        free = [r for r in results if r["reel"] and not r["gancho"] and not r["oculto"] and r["fecha"] >= item["fecha"] and texts.get(r["reel"])]
-        if not said or not free:
-            continue
-        share = {r["reel"]: len(said & instagram.words(texts[r["reel"]])) / len(said) for r in free}
-        best = max(free, key=lambda r: share[r["reel"]])
-        if share[best["reel"]] >= PARECIDO:
-            instagram.join(results, item, best)
-            found = True
-    if found:
+        said, hook = instagram.words(guionista.without_clues(script["guion"])), instagram.words(script["gancho"])
+        for reel in free:
+            if reel["reel"] in sure:
+                if sure[reel["reel"]] == item["gancho"]:
+                    likely.append((3.0, item, reel))
+            elif said and reel["fecha"] >= item["fecha"] and (text := texts.get(reel["reel"])):
+                share = len(said & instagram.words(text)) / len(said)
+                if share >= PARECIDO:
+                    opening = instagram.words(" ".join(text.split()[:len(script["gancho"].split()) + 4]))
+                    likely.append((share + len(hook & opening) / (len(hook) or 1), item, reel))
+    done: List[int] = []
+    for _share, item, reel in sorted(likely, key=lambda row: -row[0]):
+        if id(item) not in done and id(reel) not in done:
+            instagram.join(results, item, reel)
+            done += [id(item), id(reel)]
+    if done:
         instagram.score(results)
         g.save_results(results)
 

@@ -5,6 +5,7 @@ from typing import Any, Callable, Dict, List
 
 import customtkinter as ctk
 
+import estadistica
 import estrategias
 import guionlisys as g
 import instagram
@@ -13,7 +14,7 @@ from estilo import C, FIELD, Page
 
 
 class Strategies(Page):
-    title, note = "Estrategias", "Pon una en prueba: un guion la lleva y el siguiente no. Así se ve si el cambio es por ella y no por el mes o el tema."
+    title, note = "Estrategias", "Un guion lleva la que está en prueba y el siguiente no. Se juzga por la retención, y al decidirse pasa sola a la siguiente de la fila."
 
     def fill(self) -> None:
         results, plans = g.load_results(), estrategias.load()
@@ -23,9 +24,10 @@ class Strategies(Page):
         self.new.pack(side="left", fill="x", expand=True)
         self.new.bind("<Return>", lambda _e: self._act(estrategias.add, self.new.get()))
         failing = (estrategias.progress(results) or {}).get("falla")
-        plans.sort(key=lambda p: (("prueba", "idea", "siempre").index(p["estado"]), p["parte"] != failing))
+        plans.sort(key=lambda p: (estrategias.ORDEN.index(p["estado"]), p["estado"] == "idea" and p["parte"] != failing))
+        line = [p["nombre"] for p in plans if p["estado"] == "fila"]
         for plan in plans:
-            self._strategy(results, plan)
+            self._strategy(results, plan, line)
         self._patterns(results)
 
     def _patterns(self, results: List[Dict[str, Any]]) -> None:
@@ -43,51 +45,72 @@ class Strategies(Page):
         button = self.button(self.row(box, pady=(6, 12)), "Comparando…" if self.app.studying else "Comparar de nuevo" if found else "Comparar", lambda: self.app.study(asked=True), width=130)
         button.configure(state="disabled" if self.app.studying else "normal")
 
-    def _strategy(self, results: List[Dict[str, Any]], plan: Dict[str, Any]) -> None:
-        testing, always, name = plan["estado"] == "prueba", plan["estado"] == "siempre", plan["nombre"]
+    def _strategy(self, results: List[Dict[str, Any]], plan: Dict[str, Any], line: List[str]) -> None:
+        state, name = plan["estado"], plan["nombre"]
+        testing, always = state == "prueba", state == "siempre"
         box = self.card()
         if testing:
             box.configure(border_width=1, border_color=C["muted"])
         head = self.row(box, pady=(10, 0))
-        tag = "En prueba" if testing else "Siempre activa" if always else f"Para {instagram.PARTES[plan['parte']]}" if plan["parte"] in instagram.PARTES else ""
+        tag = {"prueba": "En prueba", "fila": f"En fila: {line.index(name) + 1 if name in line else ''}", "siempre": "Siempre activa"}.get(state) or (
+            f"Probada: {plan['nota']}" if plan["nota"] else f"Para {instagram.PARTES[plan['parte']]}" if plan["parte"] in instagram.PARTES else "")
         self.text(head, name, size=14, bold=True, side="left")
-        self.text(head, tag, "ok" if testing or always else "faint", 12, side="right")
+        self.text(head, tag, "ok" if testing or always else "muted" if state == "fila" else "faint", 12, side="right")
         self.text(box, plan["instruccion"], "muted", 12, pady=(2, 4))
-        found = estrategias.outcome(results, name)
-        if found["con"]["guiones"] or found["sin"]["guiones"]:
-            for title, side in (("Con ella", found["con"]), ("Sin ella", found["sin"])):
+        found = estrategias.verdict(results, plan)
+        usual, twins = found["reels"], found["parejas"]
+        if usual["con"]["guiones"] or usual["sin"]["guiones"]:
+            for title, side in (("Con ella", usual["con"]), ("Sin ella", usual["sin"])):
                 waiting = side["guiones"] - side["reels"]
                 parts = [f"{side['reels']} {'reel' if side['reels'] == 1 else 'reels'}"]
                 if side["reels"]:
-                    parts.append(f"{instagram.number(side['vistas'], 'vistas')} vistas")
-                    if side["salto"] is not None:
-                        parts.append(f"se va el {side['salto']:.0f}%")
+                    parts.append(self._told(usual, side))
+                    if side["vistas"] is not None:
+                        parts.append(f"{instagram.number(side['vistas'], 'vistas')} vistas")
                 if waiting:
-                    parts.append(f"{waiting} sin publicar o con pocos días")
+                    parts.append(f"{waiting} sin publicar o con menos de {estrategias.ESPERA} días")
                 self.text(box, f"{title}: {' · '.join(parts)}", size=12, pady=1)
-        if testing or found["veces"]:
+        if twins["parejas"] or twins["esperan"]:
+            parts = [f"{twins['parejas']} {'lista' if twins['parejas'] == 1 else 'listas'}"]
+            if twins["parejas"]:
+                parts.append(f"se va el {twins['con']:.0f}% con ella y el {twins['sin']:.0f}% sin ella")
+            if twins["esperan"]:
+                parts.append(f"{twins['esperan']} esperando números")
+            self.text(box, f"Parejas de prueba: {' · '.join(parts)}", size=12, pady=1)
+        if testing or not found["faltan"]:
             self.text(box, *self._verdict(found), 12, pady=(4, 0))
         foot = self.row(box, padx=10, pady=(4, 8))
         if testing:
             self.link(foot, "Parar", lambda: self._act(estrategias.test, name, False), "text")
         elif not always:
-            self.link(foot, "Probar", lambda: self._act(estrategias.test, name), "text")
+            self.link(foot, "Probar ya", lambda: self._act(estrategias.test, name), "text")
+            self.link(foot, *(("Sacar de la fila", lambda: self._act(estrategias.queue, name, False)) if state == "fila" else ("Poner en fila", lambda: self._act(estrategias.queue, name))))
         if not always:
             self.link(foot, "Usar siempre", lambda: self._act(estrategias.adopt, name))
         self.link(foot, "Quitar", lambda: self._act(estrategias.remove, name), side="right")
 
     @staticmethod
+    def _told(found: Dict[str, Any], side: Dict[str, Any]) -> str:
+        value = estadistica.MEDIDAS[found["medida"]].text(side["valor"])
+        return {"salto": f"se va el {value} en 3 s", "segundos": f"ven {value}", "pasados": f"lo comparte o guarda el {value}"}[found["medida"]]
+
+    @staticmethod
     def _verdict(found: Dict[str, Any]) -> tuple:
+        twins = found["por"] == "parejas"
         if found["faltan"]:
-            return f"Todavía no se sabe: faltan al menos {found['faltan']} reels de cada lado, con más de {instagram.DIAS} días.", "faint"
-        change = round(100 * (found["veces"] - 1))
-        times = f"rinde un {abs(change)}% {'más' if change > 0 else 'menos'}" if change else "rinde lo mismo"
-        whole = "Juntando vistas, retención y compartidos,"
-        if not found["claro"]:
-            return f"{whole} {times}, pero todavía puede ser casualidad. Sigue probando.", "warn"
-        if change > 0:
-            return f"Funciona. {whole} {times}. Puedes usarla siempre.", "ok"
-        return f"No te funciona. {whole} {times}. Mejor quítala.", "err"
+            left = "falta al menos 1 reel" if found["faltan"] == 1 else f"faltan al menos {found['faltan']} reels"
+            hook = found["reels"]["medida"] == "salto"
+            return (f"Todavía no se sabe: {left} de cada lado, con más de {estrategias.ESPERA} días"
+                    + (f", o {found['parejas']['faltan']} {'pareja' if found['parejas']['faltan'] == 1 else 'parejas'} de prueba." if hook and found["parejas"]["faltan"] else ".")), "faint"
+        if found["claro"]:
+            return ("Funciona. Puedes usarla siempre.", "ok") if found["mejor"] else ("No te funciona. Mejor quítala.", "err")
+        if found["fin"]:
+            return "No se nota: si cambia algo, es muy poco. Prueba otra.", "warn"
+        way = "Van iguales" if found["mejor"] is None else "Va mejor con ella" if found["mejor"] else "Va peor con ella"
+        most = estrategias.TOPE_PAREJAS if twins else estrategias.TOPE
+        more = (f"Si sigue así, se sabrá con {found['harian']} parejas." if twins else f"Si sigue así, se sabrá con unos {found['harian']} reels de cada lado."
+                ) if found["harian"] and found["harian"] <= most else "La diferencia es pequeña."
+        return f"{way}, pero todavía puede ser casualidad. {more}", "warn"
 
     def _act(self, action: Callable[..., None], *args: Any) -> None:
         if self.guard(lambda: action(*args) or True):
