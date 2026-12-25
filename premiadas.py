@@ -1,4 +1,4 @@
-"""Lo que el usuario premia y lo que le aburre. Las premiadas se quedan ancladas arriba; las dos cosas le enseñan a la IA su gusto."""
+"""Lo que el usuario premia, lo que le aburre y lo que dejó pasar. Las premiadas se quedan ancladas arriba; todo le enseña a la IA su gusto."""
 from __future__ import annotations
 
 import json
@@ -9,6 +9,7 @@ from typing import Any, Dict, List
 import guionlisys as g
 
 ENSENAN = 8  # las últimas que lee la IA
+PASARON = 15
 
 
 def prized_file() -> Path:
@@ -52,12 +53,28 @@ def remove(idea: Dict[str, str]) -> None:
     g.write_json(prized_file(), [r for r in load() if not same(r, idea)])
 
 
+def judged_alone() -> tuple:
+    """De las ideas que buscó el programa, las que el usuario volvió guion y las que leyó y dejó pasar. De la más nueva a la más vieja."""
+    import repetidos
+
+    said = {r["ideas"][0]["titulo"] for r in load()}
+    written = {r["titulo"] for r in g.load_results()}
+    ideas = [i for batch in reversed(repetidos.history()) if batch.get("tipo") == "caza" for i in batch["ideas"] if i["titulo"] not in said]
+    return [i for i in ideas if i["titulo"] in written][:ENSENAN], [i for i in ideas if i["titulo"] not in written][:PASARON]
+
+
 def prompt() -> str:
     def section(title: str, liked: bool) -> str:
         rows = [r["ideas"][0] for r in load() if r["gusta"] == liked][:ENSENAN]
         return f"## {title}\n\n" + "\n".join(f"- {i['titulo']} | gancho: {i['gancho']} | {i['premisa']}" for i in rows) if rows else ""
 
-    parts = list(filter(None, (section("Ideas que el usuario premió", True), section("Ideas que le aburrieron", False))))
-    return "\n\n".join(parts + ["Es su gusto: busca qué comparten las premiadas (tipo de historia, de giro, de gancho) y trae más de ese estilo, con otras "
-                                 "historias. Huye de lo que comparten las que le aburrieron. No repitas ninguna. Si su gusto choca con cómo le fue de "
+    def short(title: str, ideas: List[Dict[str, str]]) -> str:
+        return f"## {title}\n\n" + "\n".join(f"- {i['titulo']} | gancho: {i['gancho']}" for i in ideas) if ideas else ""
+
+    made, skipped = judged_alone()
+    parts = list(filter(None, (section("Ideas que el usuario premió", True), short("Ideas que convirtió en guion", made),
+                               section("Ideas que le aburrieron", False), short("Ideas que leyó y dejó pasar: no lo convencieron", skipped))))
+    return "\n\n".join(parts + ["Es su gusto: busca qué comparten las premiadas y las que convirtió en guion (tipo de historia, de giro, de gancho) y trae más de ese estilo, con otras "
+                                 "historias. Huye de lo que comparten las que le aburrieron, y no traigas más del molde que "
+                                 "domina entre las que dejó pasar. No repitas ninguna. Si su gusto choca con cómo le fue de "
                                  "verdad a lo publicado, mandan los resultados."]) if parts else ""

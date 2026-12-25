@@ -17,7 +17,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List
 
-__version__ = "2.2.1"
+__version__ = "2.3.0"
 
 #: Lo que viene con el programa (dentro del .exe, PyInstaller lo deja en _MEIPASS).
 BASE = Path(getattr(sys, "_MEIPASS", None) or Path(__file__).resolve().parent)
@@ -560,6 +560,9 @@ def idea_card(batch: Dict[str, Any], number: int) -> str:
                          ("Pregunta", "pregunta"), ("Verificar", "verificar")):
         if idea[field]:
             lines.append(f"- {label}: {idea[field]}")
+    if idea.get("relato"):
+        lines.append(f"- Es un testimonio: lo contó una persona en internet y nadie lo comprobó. Se cuenta como lo que esa persona dice, sin jurar que pasó y "
+                     f"sin añadirle nada.\n- El relato original: {idea['relato']}")
     if idea.get("enlace"):
         lines.append(f"- Fuente: {idea['fuente']} — {idea['enlace']}")
     if idea.get("duda"):

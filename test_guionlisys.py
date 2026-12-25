@@ -94,7 +94,7 @@ class Tests(unittest.TestCase):
             self.assertEqual(get.call_args.args[0], "https://api.groq.com/openai/v1/models")
 
     def test_own_criterion_wins(self):
-        self.assertIn("Cuatro vetas", g.criterion())
+        self.assertIn("Seis vetas", g.criterion())
         g.own_criterion().write_text("solo gatos", encoding="utf-8")
         self.assertEqual(g.own_criterion().read_text(encoding="utf-8"), "solo gatos")
         self.assertEqual(g.criterion(), "solo gatos")
@@ -994,6 +994,9 @@ class Tests(unittest.TestCase):
 
     def test_invented_twist_is_flagged(self):
         self.assertIn("giro", cazador.unsupported(IDEA, "esto nunca lo dijo el articulo", "otra cosa distinta"))
+        quote = "stole about $6.3 billion in crypto"
+        self.assertEqual(cazador.unsupported({**IDEA, "gancho": "Se robaron 6.300 millones"}, quote, f"They {quote}."), "")
+        self.assertIn("6400", cazador.unsupported({**IDEA, "gancho": "Se robaron 6.400 millones"}, quote, f"They {quote}."))
 
     def test_only_public_links(self):
         for bad in ("file:///c:/x", "http://localhost/a", "http://192.168.0.1/a", "http://[::1]/", "javascript:alert(1)"):
@@ -1010,7 +1013,8 @@ class Tests(unittest.TestCase):
         cazador.vistos_file().write_text('["https://a.com/1"]')
         item = {"titulo": "x", "fecha": "", "hn": "", "texto": ""}
         with mock.patch.object(cazador, "from_hn", side_effect=OSError), mock.patch.object(cazador, "from_wiki", side_effect=ValueError), \
-                mock.patch.object(cazador, "from_github", side_effect=KeyError), mock.patch.object(cazador, "from_feed", return_value=[{**item, "enlace": f"https://a.com/{n}"} for n in (1, 2, 2)]):
+                mock.patch.object(cazador, "from_github", side_effect=KeyError), \
+                mock.patch.object(cazador, "get", side_effect=OSError), mock.patch.object(cazador, "from_feed", return_value=[{**item, "enlace": f"https://a.com/{n}"} for n in (1, 2, 2)]):
             self.assertEqual([i["enlace"] for i in cazador.headlines()], ["https://a.com/2"])
 
     def test_wikipedia_and_github_as_sources(self):
@@ -1047,10 +1051,55 @@ class Tests(unittest.TestCase):
         self.with_keys()
         with mock.patch.object(requests, "post", return_value=reply(content=answer)) as post:
             chosen = cazador.choose(items, 5, lambda _s: None)
-            self.assertEqual([i["enlace"] for i in chosen], ["https://en.wikipedia.org/wiki/Danny_Casolaro", "https://a.com/0", "https://a.com/3"])
+            self.assertEqual([i["enlace"] for i in chosen], ["https://a.com/0", "https://en.wikipedia.org/wiki/Danny_Casolaro", "https://a.com/3"])
             self.assertIn("[Repos · ] T2", post.call_args.kwargs["json"]["messages"][1]["content"])
         pairs = [({"veta": v}, v) for v in ("IA", "IA", "Repos")]
         self.assertEqual([p[1] for p in cazador.balanced(pairs, ("Repos", "IA"))], ["Repos", "IA", "IA"])
+
+    def test_old_cases_are_the_exception(self):
+        now = cazador.date.today().year
+        old = [({**cazador.wiki_item(f"V{n}")}, f"In 19{n}1, a company knew.") for n in (6, 7, 8)]
+        new = [({**cazador.wiki_item("N")}, f"Between 1990 and {now - 1}, a company knew. Plans until {now + 9}."),
+               ({"titulo": "H", "enlace": "h", "fecha": f"{now}-01-02"}, "In 1971..."), ({"titulo": "R", "enlace": "r", "fecha": "más de 2.000 estrellas"}, "x")]
+        self.assertEqual([cazador.year(*p) for p in old + new], [1961, 1971, 1981, now - 1, now, now])
+        self.assertEqual(cazador.year(cazador.wiki_item("X"), "sin años"), 0)
+        self.assertEqual(cazador.recent(old + new, 3), new + old[:1])
+        self.assertEqual(cazador.recent(old + new, 5), new + old[:2])  # sin ellos no alcanza
+
+    def test_people_tell_their_own_stories(self):
+        long = "I kept finding notes in my flat. " * 14
+        thread = ("<style>.js-subbuzz__title-text{x:y}</style>" + "".join(f'<span class="js-subbuzz__title-text">{t}</span>' for t in
+                  ("Reddit user X asked...", f"&quot;{long}&quot;</span><picture>Foto</picture><script>{{1}}</script><p>&quot;It was me&quot;</p>"
+                   '<p>-<a href="https://www.reddit.com/r/x/">&nbsp;Pepe_1</a></p><p>Otra cosa</p><span>', "&quot;Corta&quot;"))).encode()
+        series = b'<a href="/lifeandstyle/2022/oct/14/experience-dad" data-x aria-label="Experience: I turned my dad in">x</a>'
+        odd = (b"""<a class='title' href='https://d.com/a/'>Lost</a><br/><a class="description" href='https://d.com/a/'>He vanished.</a></td><td class="desktop-column type">Article</td>"""
+               b"""<a class='title' href='https://d.com/b/'>Ads</a><br/><a class="description" href='https://d.com/b/'>x</a></td><td class="desktop-column type">Site News</td>""")
+        with mock.patch.object(cazador, "get", side_effect=[thread, series, odd]):
+            [story], [lived], [rare] = cazador.from_thread("a/b"), cazador.from_experiences(3), cazador.from_oddities()
+        self.assertEqual((lived["titulo"], lived["enlace"]), ("I turned my dad in", "https://www.theguardian.com/lifeandstyle/2022/oct/14/experience-dad"))
+        self.assertEqual((cazador.year(lived, ""), rare["titulo"]), (2022, "Lost: He vanished."))
+        self.assertTrue(cazador.public_link(story["enlace"]))
+        self.assertTrue(story["relato"].endswith('"It was me" (Lo contó Pepe_1 en Reddit.)'))  # con su desenlace y quién lo contó
+        self.assertTrue(story["titulo"].endswith("It was me"))  # quien escoge ve cómo termina
+        self.assertIn("It was me", cazador.read(story))  # sin volver a la red: el texto ya venía
+        card = g.idea_card({"ruta": "", "ideas": [{**IDEA, "veta": cazador.RELATOS, "relato": story["relato"], "enlace": story["enlace"], "fuente": story["titulo"]}]}, 1)
+        self.assertIn("Es un testimonio", card)
+        self.assertIn("It was me", card)
+        old = [({"veta": cazador.RELATOS, "enlace": str(n), "fecha": "1999-"}, "x") for n in range(3)]
+        self.assertEqual(cazador.recent(old, 2), old)  # aquí la fecha da igual
+        pairs = [({"veta": v}, n) for n, v in enumerate(("IA", "IA", "Relatos", "Relatos", "Relatos"))]
+        self.assertEqual([p[1] for p in cazador.balanced(pairs, ("IA", "Relatos"))], [0, 2, 3, 1, 4])
+
+    def test_only_recent_stories_from_hacker_news_and_github(self):
+        with mock.patch.object(cazador, "get", return_value=b'{"hits": []}') as get:
+            cazador.from_hn("spyware")
+        since = int(get.call_args.args[1]["numericFilters"].rpartition(">")[2])
+        self.assertAlmostEqual(since, cazador.time.time() - cazador.RECIENTE * 86400, delta=60)
+        with mock.patch.object(cazador, "from_github") as github:
+            for source in cazador.sources(cazador.REPOS):
+                source()
+        self.assertEqual(sum(" created:>20" in c.args[0] for c in github.call_args_list), 3)
+        self.assertTrue(all(cazador.sources(vein) for vein in cazador.VETAS))
 
     def test_theory_is_told_as_a_theory(self):
         self.with_keys()
@@ -1084,6 +1133,18 @@ class Tests(unittest.TestCase):
         self.assertNotIn("que el usuario premió\n", g.system_prompt())
         premiadas.award({}, IDEA)  # cambió de opinión
         self.assertNotIn("le aburrieron\n", g.system_prompt())
+
+    def test_skipped_ideas_teach_too(self):
+        made, skipped, bored, asked = ({**IDEA, "titulo": t} for t in ("Hecha", "Pasada", "Marcada", "De mi texto"))
+        g.save({**g.CAZA}, [made, skipped, bored])
+        g.save(g.text_entry("x"), [asked])
+        premiadas.bore(bored)
+        g.write_json(g.RESULTADOS, [g.new_result("Hecha", "g")])
+        done, passed = premiadas.judged_alone()
+        self.assertEqual([i["titulo"] for i in passed], ["Pasada"])
+        self.assertIn("dejó pasar: no lo convencieron\n\n- Pasada | gancho", g.system_prompt())
+        self.assertEqual([i["titulo"] for i in done], ["Hecha"])
+        self.assertIn("convirtió en guion\n\n- Hecha", g.system_prompt())
 
     def test_own_command_can_lead(self):
         self.with_keys()

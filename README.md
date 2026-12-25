@@ -122,17 +122,21 @@ las gratuitas.
 
 ## De dónde salen los temas
 
-**Búscame temas** busca en cuatro vetas. Elige una o déjalo en **De todo**:
+**Búscame temas** busca en seis vetas. Casi todo es de los últimos años, menos en Relatos, donde la fecha da igual. Elige una o déjalo en **Todo**:
 
-- **Investigación**: lo que una empresa o un gobierno hizo o tapó. De The Intercept, ProPublica, OCCRP, ICIJ, Bellingcat, The Guardian y los
-  escándalos documentados en Wikipedia.
+- **Investigación**: lo que una empresa o un gobierno hizo o tapó. De The Intercept, ProPublica, OCCRP, ICIJ, Bellingcat, InsightCrime, Vorágine,
+  Connectas, The Guardian y los escándalos documentados en Wikipedia.
 - **Teorías**: sospechas que nadie ha cerrado, pegadas a algo documentado. La ficha separa lo documentado de la teoría, y el guion la cuenta como
   teoría, sin decir si es verdad o mentira. Si la investigación encuentra algo en contra, te lo avisa a ti.
-- **Repos**: proyectos de GitHub que dan miedo por lo que permiten.
+- **Repos**: proyectos de GitHub que dan miedo por lo que permiten. Más de la mitad, nacidos en los últimos dos años.
 - **IA**: de la base de incidentes de IA, 404 Media, Futurism, Rest of World, Wired y Hacker News.
+- **Internet**: hackeos, estafas y misterios con personaje y truco. De BleepingComputer, The Record, TechCrunch, Ars Technica, The Register y Hacker News.
+- **Relatos**: cosas que le pasaron a gente de verdad. Pesan el doble. De los hilos de Reddit y los relatos de lectores que recogió BuzzFeed, la serie
+  «Experience» de The Guardian (una persona cuenta lo que le pasó, desde 2008), Damn Interesting y Wikipedia. Reddit no deja que un programa lo lea
+  directamente; si ves una buena ahí, pega el texto en **O parte de algo que viste**. Lo que nadie comprobó se cuenta como testimonio.
 
 La IA elige las mejores y propone otras que conoce; esas también se buscan en Wikipedia, así que ninguna sale de memoria. **☆ Premiar** y **Aburrida**
-le enseñan tu gusto.
+le enseñan tu gusto. También aprende sola de lo que haces: qué ideas volviste guion y cuáles dejaste pasar.
 
 **Temas repetidos** decide qué hacer con las historias que ya contaste o que ya te salieron:
 

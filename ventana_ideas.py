@@ -18,7 +18,7 @@ import repetidos
 from estilo import C, FIELD, MENU, PLAIN, PRIMARY, QUIET, UI, Page, choice, renew
 
 AUTO = "Auto"     # el tono lo elige la IA
-TODO = "De todo"  # las cuatro vetas mezcladas
+TODO = "Todo"  # todas las vetas mezcladas
 REPETIR = {repetidos.PERMITIR: "Puede volver sobre historias que ya contaste.",
            repetidos.EVITAR: "No trae historias que ya contaste o que ya te salieron.",
            repetidos.VARIAR: "Además cambia el tipo de historia: otro culpable, otra víctima, otro daño."}
@@ -57,7 +57,7 @@ class Ideas(Page):
         self.hunt = ctk.CTkButton(row, text="Búscame temas", height=40, command=self.hunt_topics, **PRIMARY)
         self.hunt.pack(side="left", fill="x", expand=True)
         saved = g.load_option("veta", "")
-        self.vein = choice(box, [TODO, *cazador.VETAS], saved if saved in cazador.VETAS else TODO, self._set_vein)
+        self.vein = choice(box, [TODO, *cazador.VETAS], saved if saved in cazador.VETAS else TODO, self._set_vein, font=(UI, 11))
         self.vein.pack(fill="x", padx=14)
         self.text(box, "Temas repetidos", "muted", 12, padx=14, pady=(12, 4))
         choice(box, list(repetidos.MODOS), repetidos.mode(), self._set_repeat).pack(fill="x", padx=14)
