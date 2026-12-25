@@ -78,15 +78,15 @@ escribir.
 ### Avance y estrategias
 
 **En vivo** compara arriba tus últimos 10 reels con los 10 anteriores y dice qué parte falla más. En **Estrategias** pones una en
-prueba: trae seis y puedes escribir la tuya. Un guion la lleva y el siguiente no, y desde 6 reels de cada lado dice si
-funciona, si no o si todavía puede ser casualidad.
+prueba: trae seis y puedes escribir la tuya. La llevan 2 de cada 3 guiones, así que ya cuenta en los nuevos, y el tercero sirve para comparar. Desde 8 reels
+con ella y 4 sin ella dice si funciona, si no o si todavía puede ser casualidad.
 
 Con **Poner en fila** eliges las que siguen. Cuando la que está en prueba se decide, entra sola la siguiente; si la anterior funcionó, queda puesta en
 todos los guiones. **Probar ya** se salta la fila.
 
 Se juzga por la retención: cuánta gente se va en 3 segundos. Pasado el primer día casi no cambia, así que cada reel cuenta a los 2 días, y varía menos
 que las vistas. Las estrategias para la historia se juzgan por los segundos vistos, y las del tema, por cuánto lo comparten o guardan. Pide más margen
-de lo normal porque el resultado se mira muchas veces, y a los 20 reels de cada lado sin diferencia clara te dice que pruebes otra cosa.
+de lo normal porque el resultado se mira muchas veces, y a los 45 reels sin diferencia clara te dice que pruebes otra cosa.
 
 ### Reels de prueba
 
@@ -177,6 +177,8 @@ los otros. Cuando publicas una idea de aquí, el programa intenta reconocer su r
 
 Usa los reels con más de 7 días (al menos 10). Arriba eliges la medida: vistas, cuánta gente se va en 3 segundos, segundos vistos o cuánto lo comparten.
 
+- **Mejores horas para subir**: las dos horas, separadas por 7 o más, con más seguidores tuyos conectados según Instagram (promedio de 14 días, en la hora de tu
+  PC). También dice si en tus propios reels la hora se ha notado. Instagram lo da desde 100 seguidores.
 - **Lo que dicen tus números**: las conclusiones en frases, solo las que no parecen casualidad.
 - **Reel por reel**: cada punto es un reel; la línea es la mediana de los últimos 10. Pasa el mouse para ver cuál es y púlsalo para abrirlo.
 - **Cómo se reparten**: cuántos reels hay en cada tramo. Las vistas van de doble en doble, porque un viral aplastaría al resto.

@@ -1,7 +1,7 @@
 """Estrategias: probar una forma de escribir y ver, con los reels ya publicados, si de verdad retiene más.
 
-Mientras una está en prueba, los guiones se reparten: uno la lleva y el siguiente no. Compararla con los reels de antes engañaría,
-porque de un mes a otro cambia todo a la vez.
+Mientras una está en prueba la llevan dos de cada tres guiones: así ya mejora los nuevos, y el tercero dice si de verdad es por ella. Compararla con los
+reels de antes engañaría, porque de un mes a otro cambia todo a la vez.
 """
 from __future__ import annotations
 
@@ -19,10 +19,11 @@ import guionlisys as g
 import instagram
 import pruebas
 
-MINIMO = 6      # reels de cada lado para empezar a decir algo
-TOPE = 20       # reels de cada lado para dejar de probar: lo que no se vio con estos es muy pequeño
+CADA = 2        # guiones con la estrategia por cada uno sin ella. Repartirlos por mitades solo ahorraría unos dos reels
+MINIMO = {"con": 8, "sin": 4}    # reels para empezar a decir algo
+TOPE = {"con": 30, "sin": 15}    # para dejar de probar: lo que no se vio con estos es muy pequeño
 #: Cuántas veces el margen normal tiene que pasar la diferencia. Se mira tras cada reel, y eso engaña: con 1,64 (lo típico) una estrategia que no
-#: hace nada parecería clara 3 de cada 10 veces; con 2,4, 1 de cada 20. Simulado con sus retenciones reales; una mejora de 10 puntos se ve el 92%.
+#: hace nada parecería clara 3 de cada 10 veces; con 2,4, 1 de cada 15. Simulado con sus retenciones reales; una mejora de 10 puntos se ve el 94%.
 MARGEN = 2.4
 PAREJAS = 4     # parejas de reels de prueba para empezar a decir algo: es la misma historia, así que varían menos que dos reels cualquiera
 TOPE_PAREJAS = 15
@@ -32,7 +33,7 @@ JUEZ = {"historia": "segundos", "tema": "pasados"}
 #: Para empezar. Apuntan a lo que más pesa en las vistas: que no se vayan en los 3 primeros segundos y que lo compartan.
 PROPUESTAS = (
     ("El hecho más fuerte primero", "gancho", "La primera frase es el hecho más fuerte de la historia, entero: quién le hizo qué a quién. Sin rodeos antes: nada de "
-                                              "contexto, de «sin periodistas, nadie sabría…», ni de preguntas."),
+                                              "contexto, de «sin periodistas, nadie sabría…», ni de preguntas. La explicación empieza en la segunda."),
     ("Lo suyo primero", "gancho", "El gancho empieza por lo que le puede pasar al que mira (su plata, su celular, su correo, su casa), no por la "
                                   "empresa ni por el caso. El caso llega en la segunda frase."),
     ("Dos cosas que no pegan", "gancho", "El gancho junta dos cosas que no tienen nada que ver, sin explicar la relación: «Hackearon un casino "
@@ -157,12 +158,12 @@ def arms(results: List[Dict[str, Any]], name: str) -> Tuple[List[Dict[str, Any]]
 
 
 def assign(results: List[Dict[str, Any]]) -> Tuple[str, str]:
-    """Qué le toca al próximo guion: (marca, instrucción). Va al lado que tenga menos; vacío si no se está probando nada."""
+    """Qué le toca al próximo guion: (marca, instrucción). La llevan dos de cada tres; vacío si no se está probando nada."""
     row = next((r for r in load() if r["estado"] == "prueba"), None)
     if not row:
         return "", ""
     with_it, without = arms(results, row["nombre"])
-    return (f"con: {row['nombre']}", row["instruccion"]) if len(with_it) <= len(without) else (f"sin: {row['nombre']}", "")
+    return (f"con: {row['nombre']}", row["instruccion"]) if len(with_it) < CADA * (len(without) + 1) else (f"sin: {row['nombre']}", "")
 
 
 def settled(reel: Dict[str, Any]) -> bool:
@@ -172,7 +173,8 @@ def settled(reel: Dict[str, Any]) -> bool:
 def outcome(results: List[Dict[str, Any]], plan: Dict[str, Any]) -> Dict[str, Any]:
     """Cómo va la prueba, juzgada por la retención (o por lo que esa estrategia puede cambiar: ``JUEZ``).
 
-    ``claro``: si ya se puede decidir. ``mejor``: si va mejor con ella. ``harian``: reels por lado para decidir si todo sigue igual.
+    ``claro``: si ya se puede decidir. ``mejor``: si va mejor con ella. ``harian``: reels en total para decidir si todo sigue igual.
+    ``faltan``: los que hacen falta de cada lado para empezar a decir algo, o vacío.
     """
     name = JUEZ.get(plan["parte"], "salto")
     scale, back = (float, float) if name == "salto" else (lambda v: log2(max(v, .1)), lambda v: 2 ** v)  # un porcentaje de salto va parejo; lo demás, por veces
@@ -182,15 +184,16 @@ def outcome(results: List[Dict[str, Any]], plan: Dict[str, Any]) -> Dict[str, An
 
     sides = arms(results, plan["nombre"])
     a, b = map(known, sides)
-    found: Dict[str, Any] = {"medida": name, "faltan": max(0, MINIMO - min(len(a), len(b))), "claro": False, "mejor": None, "harian": None, "fin": min(len(a), len(b)) >= TOPE}
+    found: Dict[str, Any] = {"medida": name, "faltan": {k: MINIMO[k] - len(d) for k, d in (("con", a), ("sin", b)) if len(d) < MINIMO[k]},
+                             "claro": False, "mejor": None, "harian": None, "fin": len(a) >= TOPE["con"] and len(b) >= TOPE["sin"]}
     for key, side, data in zip(("con", "sin"), sides, (a, b)):
         views = [r["datos"]["vistas"] for r in side if settled(r) and r["datos"].get("vistas")]
         found[key] = {"guiones": len(side), "reels": len(data), "valor": back(mean(data)) if data else None, "vistas": median(views) if views else None}
     if not found["faltan"]:
-        gap, noise = mean(a) - mean(b), stdev(known(results))  # lo que suelen variar todos sus reels: con seis no se puede saber
+        gap, noise = mean(a) - mean(b), stdev(known(results))  # lo que suelen variar todos sus reels: con tan pocos no se puede saber
         found["mejor"] = (gap < 0) == (name == "salto") if gap else None
         found["claro"] = abs(gap) > MARGEN * noise * sqrt(1 / len(a) + 1 / len(b))
-        found["harian"] = ceil(2 * (MARGEN * noise / gap) ** 2) if gap else None
+        found["harian"] = ceil((CADA + 1) ** 2 / CADA * (MARGEN * noise / gap) ** 2) if gap else None
     return found
 
 

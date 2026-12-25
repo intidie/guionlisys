@@ -16,6 +16,7 @@ from typing import Any, Callable, Dict, List, Tuple
 from PIL import Image, ImageDraw, ImageTk
 
 import estadistica
+import horas
 from estadistica import MEDIDAS, days
 from estilo import C, UI, back, scale
 from pronostico import rough, with_hook
@@ -295,6 +296,24 @@ def histogram(data: List[float], name: str) -> Callable[[Plot], None]:
         inside = Axis(max(rows[spot][0], 1 if form.log else rows[spot][0]), rows[spot][1], plot.left + slot * spot, plot.left + slot * (spot + 1), form.log)
         plot.dashes(inside(middle), 20, inside(middle), plot.bottom)
         plot.text(min(max(inside(middle), plot.left + 60), plot.right - 60), 10, f"la mitad pasa de {form.text(middle)}", "muted", "center")
+
+    return paint
+
+
+def by_hour(people: List[float], chosen: Tuple[int, ...]) -> Callable[[Plot], None]:
+    """Seguidores conectados a cada hora, con las recomendadas a todo color."""
+    def paint(plot: Plot) -> None:
+        plot.left, plot.top = 16, 24
+        y, slot = Axis(0, max(people), plot.bottom, plot.top), (plot.right - plot.left) / 24
+        soft = mix(DATO, plot.surface, .4)
+        for hour, count in enumerate(people):
+            middle, half, mine = plot.left + slot * (hour + .5), min(slot * .5 - 1, 24), hour in chosen
+            plot.box(middle - half, y(count), middle + half, plot.bottom, DATO if mine else soft, 4, (True, True, False, False))
+            plot.hit(middle, y(count / 2), [horas.clock(hour), f"{count:,.0f} seguidores conectados".replace(",", ".")], size=1)
+            if mine:
+                plot.text(middle, y(count) - 10, horas.clock(hour), "text", "center", 12, True)
+            if mine or hour % 3 == 0 and not any(abs(hour - c) < 2 for c in chosen):
+                plot.text(middle, plot.bottom + 14, horas.clock(hour), "text" if mine else "faint", "center")
 
     return paint
 

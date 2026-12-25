@@ -14,7 +14,7 @@ from estilo import C, FIELD, Page
 
 
 class Strategies(Page):
-    title, note = "Estrategias", "Un guion lleva la que está en prueba y el siguiente no. Se juzga por la retención, y al decidirse pasa sola a la siguiente de la fila."
+    title, note = "Estrategias", "La que está en prueba va en 2 de cada 3 guiones; el otro sirve para comparar. Se juzga por la retención, y al decidirse pasa sola a la siguiente de la fila."
 
     def fill(self) -> None:
         results, plans = g.load_results(), estrategias.load()
@@ -98,17 +98,18 @@ class Strategies(Page):
     def _verdict(found: Dict[str, Any]) -> tuple:
         twins = found["por"] == "parejas"
         if found["faltan"]:
-            left = "falta al menos 1 reel" if found["faltan"] == 1 else f"faltan al menos {found['faltan']} reels"
+            need = found["reels"]["faltan"]
+            left = " y ".join(f"{need[k]} {'reel' if need[k] == 1 else 'reels'} {k} ella" for k in ("con", "sin") if k in need)
             hook = found["reels"]["medida"] == "salto"
-            return (f"Todavía no se sabe: {left} de cada lado, con más de {estrategias.ESPERA} días"
+            return (f"Todavía no se sabe. Faltan al menos {left}, con más de {estrategias.ESPERA} días"
                     + (f", o {found['parejas']['faltan']} {'pareja' if found['parejas']['faltan'] == 1 else 'parejas'} de prueba." if hook and found["parejas"]["faltan"] else ".")), "faint"
         if found["claro"]:
             return ("Funciona. Puedes usarla siempre.", "ok") if found["mejor"] else ("No te funciona. Mejor quítala.", "err")
         if found["fin"]:
             return "No se nota: si cambia algo, es muy poco. Prueba otra.", "warn"
         way = "Van iguales" if found["mejor"] is None else "Va mejor con ella" if found["mejor"] else "Va peor con ella"
-        most = estrategias.TOPE_PAREJAS if twins else estrategias.TOPE
-        more = (f"Si sigue así, se sabrá con {found['harian']} parejas." if twins else f"Si sigue así, se sabrá con unos {found['harian']} reels de cada lado."
+        most = estrategias.TOPE_PAREJAS if twins else sum(estrategias.TOPE.values())
+        more = (f"Si sigue así, se sabrá con {found['harian']} parejas." if twins else f"Si sigue así, se sabrá con unos {found['harian']} reels entre los dos lados."
                 ) if found["harian"] and found["harian"] <= most else "La diferencia es pequeña."
         return f"{way}, pero todavía puede ser casualidad. {more}", "warn"
 

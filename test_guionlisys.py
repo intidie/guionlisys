@@ -21,6 +21,7 @@ import cazador
 import estadistica
 import estrategias
 import guionista
+import horas
 import guionlisys as g
 import instagram
 import oido
@@ -474,10 +475,10 @@ class Tests(unittest.TestCase):
         estrategias.test(second)
         self.assertEqual([r["nombre"] for r in estrategias.load() if r["estado"] == "prueba"], [second])
         marks = []
-        for n in range(4):
+        for n in range(6):
             marks.append(estrategias.assign(g.load_results())[0])
-            g.add_result(f"T{n}", f"G{n}", "Nadie leyó el contrato de su televisor Vizio" if n == 1 else "", marks[-1])
-        self.assertEqual(marks, [f"con: {second}", f"sin: {second}"] * 2)
+            g.add_result(f"T{n}", f"G{n}", "Nadie leyó el contrato de su televisor Vizio" if n == 2 else "", marks[-1])
+        self.assertEqual(marks, [f"con: {second}", f"con: {second}", f"sin: {second}"] * 2)
         kept = instagram.merge(g.load_results(), [self.reel(7, 100, "2999-01-01", "Nadie leyó el contrato de su televisor Vizio")])
         self.assertEqual([r["estrategia"] for r in kept if r["reel"]], [f"sin: {second}"])  # la marca sigue al publicarlo
         for wrong in ("  ", second):
@@ -502,15 +503,15 @@ class Tests(unittest.TestCase):
         dice = random.Random(2)
         usual = [g.new_result(f"u{n}", **self.reel(100 + n, 1000 + n, salto=dice.gauss(50, 9), segundos=dice.gauss(11, 3))) for n in range(40)]
         few = estrategias.outcome(usual + side("con", [30] * 4, 0) + side("sin", [60] * 8, 50), plan)
-        self.assertEqual((few["faltan"], few["claro"], few["con"]["reels"], few["sin"]["reels"]), (2, False, 4, 8))
-        good = estrategias.outcome(usual + side("con", [38, 41, 35, 44, 40, 39], 0) + side("sin", [55, 58, 52, 60, 54, 57], 50), plan)
+        self.assertEqual((few["faltan"], few["claro"], few["con"]["reels"], few["sin"]["reels"]), ({"con": 4}, False, 4, 8))
+        good = estrategias.outcome(usual + side("con", [38, 41, 35, 44, 40, 39, 42, 41], 0) + side("sin", [55, 58, 52, 60], 50), plan)
         self.assertEqual((good["medida"], good["claro"], good["mejor"], round(good["con"]["valor"])), ("salto", True, True, 40))
-        bad = estrategias.outcome(usual + side("sin", [38, 41, 35, 44, 40, 39], 0) + side("con", [55, 58, 52, 60, 54, 57], 50), plan)
+        bad = estrategias.outcome(usual + side("sin", [38, 41, 35, 44], 0) + side("con", [55, 58, 52, 60, 54, 57, 53, 56], 50), plan)
         self.assertEqual((bad["claro"], bad["mejor"]), (True, False))
-        # Seis contra seis con poca diferencia: aunque sean muy parejos entre sí, se compara con lo que varían todos sus reels.
-        near = estrategias.outcome(usual + side("con", [45] * 6, 0) + side("sin", [51] * 6, 50), plan)
+        # Ocho contra seis con poca diferencia: aunque sean muy parejos entre sí, se compara con lo que varían todos sus reels.
+        near = estrategias.outcome(usual + side("con", [45] * 8, 0) + side("sin", [51] * 6, 50), plan)
         self.assertEqual((near["claro"], near["mejor"], near["fin"]), (False, True, False))
-        self.assertGreater(near["harian"], 12)
+        self.assertGreater(near["harian"], 14)
         # El guion corto se juzga por cuánto lo ven, no por el gancho.
         story = estrategias.outcome(usual + side("con", [50] * 8, 0, segundos=18) + side("sin", [30] * 8, 50, segundos=9), {**plan, "parte": "historia"})
         self.assertEqual((story["medida"], story["claro"], story["mejor"], round(story["con"]["valor"])), ("segundos", True, True, 18))
@@ -601,6 +602,36 @@ class Tests(unittest.TestCase):
         for few in (twins([-20, -20, -20]), twins([-20] * 6, hours=5), twins([-20] * 6, views=50)):  # pocas, muy nuevas o casi sin vistas
             self.assertEqual((few["claro"], few["por"]), (False, "reels"))
 
+    def test_best_hours_come_from_the_followers(self):
+        g.DATA.mkdir()
+        instagram.note(cuenta="77")
+        end = "2026-12-23T08:00:00+0000"  # medianoche en el Pacífico
+        local = lambda hour: (datetime(2026, 12, 23, 8 + hour, tzinfo=timezone.utc)).astimezone().hour
+        value = {str(h): 1000 if h in (3, 11) else 400 + h for h in range(24)}
+        answer = {"data": [{"values": [{"end_time": end, "value": value}, {"end_time": end, "value": {}}]}]}
+        reel = {"reel": "1", "hora": "2026-12-20T18:00:00+0000"}
+        with mock.patch.object(instagram, "call", return_value=answer) as asked:
+            horas.remember("t", [reel])
+            horas.remember("t", [reel])
+            self.assertEqual(asked.call_count, 1)  # una vez al día
+        people = horas.load()["conectados"]
+        self.assertEqual((people[local(3)], people[local(11)], sorted(horas.best(people))), (1000, 1000, sorted((local(3), local(11)))))
+        self.assertEqual([horas.clock(h) for h in (0, 1, 12, 13, 20)], ["12 am", "1 am", "12 pm", "1 pm", "8 pm"])
+        self.assertEqual(horas.busy([100 if 11 <= h <= 22 else 50 for h in range(24)]), (11, 22))
+        g.write_json(horas.hours_file(), {**horas.load(), "leido": ""})
+        with mock.patch.object(instagram, "call", side_effect=instagram.ApiError(100, "menos de 100 seguidores")):
+            horas.remember("t", [{"reel": "2", "hora": "2026-12-21T18:00:00+0000"}])  # no tumba la lectura ni borra lo que había
+        self.assertEqual((horas.load()["conectados"], sorted(horas.load()["publicados"])), (people, ["1", "2"]))
+        # La hora solo se nombra si de verdad se nota.
+        def posted(hour, views, start):
+            day = datetime(2026, 11, 1, hour).astimezone()
+            return [(g.new_result(f"h{start + n}", **self.reel(start + n, views + 10 * n)), (day + timedelta(days=n)).strftime("%Y-%m-%dT%H:%M:%S%z")) for n in range(10)]
+
+        for late, said in ((1000, "no se ha notado"), (9000, "de 6 a 9 pm rinden")):
+            rows = posted(13, 1000, 0) + posted(19, late, 50)
+            g.write_json(horas.hours_file(), {"publicados": {r["reel"]: when for r, when in rows}})
+            self.assertIn(said, horas.noticed([r for r, _ in rows])[0])
+
     def test_queue_moves_on_by_itself(self):
         g.DATA.mkdir()
         first, second, third = (p[0] for p in estrategias.PROPUESTAS[:3])
@@ -683,6 +714,7 @@ class Tests(unittest.TestCase):
             done = guionista.write("Las teles")
             self.assertTrue(any("Entre 120 y 135 palabras habladas" in s for s in sent))
             g.add_result(done["titulo"], done["gancho"], done["pie"], done["estrategia"])
+            g.add_result("Otro", "Otro gancho", "", done["estrategia"])  # dos con ella: toca uno sin ella
             sent.clear()
             self.assertEqual((done["estrategia"], guionista.write("Otra")["estrategia"]), ("con: Guion corto", "sin: Guion corto"))
             self.assertFalse(any("Se está probando" in s for s in sent))

@@ -18,6 +18,7 @@ import analisis
 import estrategias
 import graficas
 import guionlisys as g
+import horas
 import instagram
 import oido
 import patrones
@@ -249,6 +250,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper, Cards):
 
         def read() -> List[Dict[str, Any]]:
             reels = pruebas.refresh(token, instagram.fetch(token, days=instagram.FRESCOS if only_new else 0))
+            horas.remember(token, reels)
             oido.listen(reels)
             return reels
 

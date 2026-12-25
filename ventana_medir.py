@@ -11,6 +11,7 @@ import estadistica
 import estrategias
 import graficas
 import guionlisys as g
+import horas
 import instagram
 import pronostico
 from estadistica import MEDIDAS
@@ -112,6 +113,7 @@ class Stats(Page):
         self.results = g.load_results()
         self.reels = pronostico.ordered(self.results)
         self.fresh = sorted((r for r in self.results if r["reel"] and not r["oculto"] and instagram.recent(r) and r["datos"].get("vistas")), key=lambda r: r["fecha"])
+        self._hours()
         if few(self, self.reels):
             return
         self.subtitle.configure(text=f"{len(self.reels)} reels con más de {instagram.DIAS} días. Pasa el mouse por un punto para ver cuál es, y púlsalo para abrirlo.")
@@ -134,6 +136,19 @@ class Stats(Page):
             graficas.Chart(box, graficas.links(links), graficas.strips_height(links))
         self._numbers()
         self._paint()
+
+    def _hours(self) -> None:
+        people = horas.load()["conectados"]
+        if not people:
+            return
+        first, second = horas.best(people)
+        start, end = horas.busy(people)
+        box = self.card("Mejores horas para subir")
+        self.text(box, f"{horas.clock(first)}  y  {horas.clock(second)}", size=26, bold=True)
+        self.text(box, f"Un reel normal a cada una: 2 al día, con {second - first} horas de por medio. Son las horas separadas con más seguidores tuyos conectados.", pady=(2, 6))
+        graficas.Chart(box, graficas.by_hour(people, (first, second)), 170)
+        self.text(box, f"De {horas.clock(start)} a {horas.clock(end)} hay casi la misma gente, así que una hora más o menos da igual.", "muted", 12)
+        self.text(box, *horas.noticed(self.reels), 12, pady=(2, 12))
 
     def _numbers(self) -> None:
         rows = [["", "Mediana", "La mitad está entre", "Promedio", "Desviación", "El más bajo", "El más alto"]]
