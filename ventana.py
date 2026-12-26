@@ -17,6 +17,7 @@ from tkinterdnd2 import DND_FILES, TkinterDnD
 import analisis
 import estrategias
 import graficas
+import guionista
 import guionlisys as g
 import horas
 import instagram
@@ -31,8 +32,9 @@ from ventana_guiones import Lessons, Scripts
 from ventana_ideas import Ideas
 from ventana_medir import Forecast, Live, Stats
 from ventana_reels import Reels
+from ventana_tiers import Tiers
 
-MENU = (("Crear", (Ideas, Scripts)), ("Medir", (Live, Reels, Stats, Forecast)), ("Mejorar", (Strategies, Lessons)), ("", (Settings,)))
+MENU = (("Crear", (Ideas, Tiers, Scripts)), ("Medir", (Live, Reels, Stats, Forecast)), ("Mejorar", (Strategies, Lessons)), ("", (Settings,)))
 PANTALLAS: Dict[str, type] = {page.title: page for _name, pages in MENU for page in pages}
 
 
@@ -168,6 +170,30 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper, Cards):
         except g.GuionlisysError as exc:
             self.say(str(exc), "err")
             return None
+
+    def write_script(self, work: Callable[[Callable[[str], None]], Dict[str, Any]], button: ctk.CTkButton, title: str = "") -> None:
+        """Escribe un guion en segundo plano y lo abre. ``title`` es el de la idea de la que sale, si sale de una."""
+        if not self.ready():
+            return
+        name = button.cget("text")
+        button.configure(state="disabled", text="Escribiendo…")
+
+        def done(script: Dict[str, Any] | None, error: Exception | None) -> None:
+            if button.winfo_exists():
+                button.configure(state="normal", text=name)
+            if error:
+                self.say(str(error) if isinstance(error, (g.GuionlisysError, OSError)) else f"No pude escribir el guion: {type(error).__name__}", "err")
+                return
+            # El gancho y el pie de verdad: con ellos se reconoce el reel cuando se publique.
+            self._try(lambda: g.add_result(title or script["titulo"], script["gancho"], script["pie"], script.get("estrategia", "")))
+            self.changed()
+            scripts = self.open("Guiones")
+            scripts.newest()
+            self.say(f"Guion listo: {script['titulo']}. Léelo antes de grabarlo.", "ok")
+            if g.load_option("abrir_deilafe", True) and guionista.find_deilafe():
+                scripts.deilafe(script)
+
+        self.background.start(lambda: work(lambda m: self.background.send(self.say, m)), done)
 
     # -------------------------------------------------------------- Instagram y análisis
 

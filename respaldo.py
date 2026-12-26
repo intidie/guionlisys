@@ -58,12 +58,13 @@ def own_command() -> Dict[str, Any]:
 
     En data/ajustes.json: {"comando": {"nombre": "Mi IA", "escribir": ["C:/mi-ia.exe", "--opcion"], "buscar": [...]}}
     ``buscar`` es opcional: el comando que investiga en la web. ``primero``: true para que escriba antes que las gratuitas.
+    ``cuota`` también: el que dice cuánto cupo queda sin gastarlo, con líneas como «Current session: 10% used · resets Dec 25, 8pm».
     """
     command = g.load_option("comando", {})
     if not isinstance(command, dict) or not isinstance(command.get("escribir"), list) or not command["escribir"]:
         return {}
     return {"nombre": str(command.get("nombre") or "Comando propio"), "escribir": [str(a) for a in command["escribir"]],
-            "buscar": [str(a) for a in command.get("buscar") or []], "primero": bool(command.get("primero"))}
+            "buscar": [str(a) for a in command.get("buscar") or []], "cuota": [str(a) for a in command.get("cuota") or []], "primero": bool(command.get("primero"))}
 
 
 def as_text(messages: Messages, image: bool) -> str:
@@ -73,13 +74,13 @@ def as_text(messages: Messages, image: bool) -> str:
     return "\n\n".join(f"# {names[m['role']]}\n\n{m['content']}" for m in messages)
 
 
-def run_command(command: List[str], ask: str) -> str:
+def run_command(command: List[str], ask: str, wait: int = ESPERA_COMANDO) -> str:
     # Sin lo que mete el .exe para sí mismo, y sin claves: el comando usa las suyas.
     env = {k: v for k, v in os.environ.items()
            if k not in ("TCL_LIBRARY", "TK_LIBRARY", "TCLLIBPATH", g.CLAUDE_KEY, *g.KEYS) and not k.startswith("_PYI")}
     g.DATA.mkdir(parents=True, exist_ok=True)
     try:
-        done = subprocess.run(command, input=ask.encode(), capture_output=True, timeout=ESPERA_COMANDO, env=env, cwd=g.DATA,
+        done = subprocess.run(command, input=ask.encode(), capture_output=True, timeout=wait, env=env, cwd=g.DATA,
                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     except subprocess.TimeoutExpired as exc:
         raise g.GuionlisysError("tardó demasiado") from exc

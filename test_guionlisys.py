@@ -18,6 +18,7 @@ from PIL import Image
 import analisis
 import aprendizaje
 import cazador
+import cuota
 import estadistica
 import estrategias
 import guionista
@@ -32,6 +33,7 @@ import pruebas
 import repetidos
 import respaldo
 import terminal
+import tierlist
 
 REAL_PATHS = (g.ENV_FILE, g.DATA, g.ULTIMAS, g.HISTORIAL, g.CRITERIO, g.RESULTADOS)
 IDEA = {"titulo": "La pecera", "gancho": "Hackearon un casino por la pecera",
@@ -71,6 +73,9 @@ class Tests(unittest.TestCase):
         self.addCleanup(p.stop)
         for key in (*g.KEYS, g.CLAUDE_KEY, g.INSTAGRAM):
             g.os.environ.pop(key, None)
+        p = mock.patch.object(cuota, "DEILAFE", self.dir / "cupos.json")
+        p.start()
+        self.addCleanup(p.stop)
 
     def with_keys(self):
         g.ENV_FILE.write_text("GEMINI_API_KEY=a\nGROQ_API_KEY=b\n", encoding="utf-8")
@@ -94,7 +99,7 @@ class Tests(unittest.TestCase):
             self.assertEqual(get.call_args.args[0], "https://api.groq.com/openai/v1/models")
 
     def test_own_criterion_wins(self):
-        self.assertIn("Seis vetas", g.criterion())
+        self.assertIn("**Vendehumos**", g.criterion())
         g.own_criterion().write_text("solo gatos", encoding="utf-8")
         self.assertEqual(g.own_criterion().read_text(encoding="utf-8"), "solo gatos")
         self.assertEqual(g.criterion(), "solo gatos")
@@ -374,7 +379,7 @@ class Tests(unittest.TestCase):
         self.assertEqual([r["reel"] for r in analisis.unlabeled(g.load_results())], ["2"])
 
     HOOK = "Su tele lo espía en pijama"
-    TALK = (HOOK + " [foto de una tele]. " + "Los pillaron vendiendo lo que usted ve sin avisar ni mierda [foto de una sala]. " * 11
+    TALK = (HOOK + " [foto de una tele]. " + "Los pillaron vendiendo lo que usted ve sin avisar ni mierda [foto de una sala]. " * 7
             + "¿Usted la apagaría, sí o no? [sin imagen]")
 
     def script(self, **more):
@@ -712,7 +717,7 @@ class Tests(unittest.TestCase):
         with mock.patch.object(requests, "post", side_effect=lambda url, json=None, **_: sent.append(str(json)) or (
                 reply(content='{"sin_respaldo": []}') if "sin_respaldo" in str(json) else self.writer())):
             done = guionista.write("Las teles")
-            self.assertTrue(any("Entre 120 y 135 palabras habladas" in s for s in sent))
+            self.assertTrue(any(estrategias.CORTO in s for s in sent))
             g.add_result(done["titulo"], done["gancho"], done["pie"], done["estrategia"])
             g.add_result("Otro", "Otro gancho", "", done["estrategia"])  # dos con ella: toca uno sin ella
             sent.clear()
@@ -1024,8 +1029,9 @@ class Tests(unittest.TestCase):
                                              for n, d in (("keys", "Print a key from a photo"), ("awesome-x", "list"), ("z", None), ("cn", "数字隐私"))]}).encode()
             if "raw.githubusercontent" in url:
                 return b"# Keys\n<img src=x>![a](b)```code```" + b"Turns a [photo](http://x) into a key. " * 10
-            if params.get("list"):
-                return json.dumps({"query": {"categorymembers": [{"title": "List of scandals"}, {"title": "Banana Massacre"}]}}).encode()
+            if params.get("generator") == "categorymembers":
+                pages = {"1": {"title": "List of scandals"}, "2": {"title": "Banana Massacre", "description": "1928 massacre"}}
+                return json.dumps({"query": {"pages": pages if params["gcmtitle"] == "Category:c" else {}}}).encode()
             if params.get("titles") == "No existe":
                 return json.dumps({"query": {"pages": {"-1": {"title": "No existe"}}}}).encode()
             text = "Intro del caso. " * 10 + "\n== X ==\n" + "Relleno aburrido sin nada. " * 60 + "\n" + "The boycott started when infants died in 1974. " * 8
@@ -1036,7 +1042,8 @@ class Tests(unittest.TestCase):
             repo = cazador.read(cazador.from_github("q")[0])
             self.assertIn("Turns a photo into a key", repo)
             self.assertNotIn("code", repo)
-            self.assertEqual([i["enlace"] for i in cazador.from_wiki("c")], ["https://en.wikipedia.org/wiki/Banana_Massacre"])
+            for name, language in (("c", "en"), ("es:c", "es")):
+                self.assertEqual([(i["titulo"], i["enlace"]) for i in cazador.from_wiki(name)], [("Banana Massacre: 1928 massacre", f"https://{language}.wikipedia.org/wiki/Banana_Massacre")])
             item = {**cazador.wiki_item("No existe"), "busca": "infants boycott"}  # la IA se equivocó de título: se busca
             text = cazador.read(item)
             self.assertEqual((item["enlace"], item["titulo"]), ("https://en.wikipedia.org/wiki/Caso", "Caso"))
@@ -1052,9 +1059,48 @@ class Tests(unittest.TestCase):
         with mock.patch.object(requests, "post", return_value=reply(content=answer)) as post:
             chosen = cazador.choose(items, 5, lambda _s: None)
             self.assertEqual([i["enlace"] for i in chosen], ["https://a.com/0", "https://en.wikipedia.org/wiki/Danny_Casolaro", "https://a.com/3"])
-            self.assertIn("[Repos · ] T2", post.call_args.kwargs["json"]["messages"][1]["content"])
-        pairs = [({"veta": v}, v) for v in ("IA", "IA", "Repos")]
-        self.assertEqual([p[1] for p in cazador.balanced(pairs, ("Repos", "IA"))], ["Repos", "IA", "IA"])
+            self.assertIn("[Submundos · ] T2", post.call_args.kwargs["json"]["messages"][1]["content"])
+            cazador.choose(items, 5, lambda _s: None, (cazador.SUBMUNDOS,))
+            self.assertIn("Todos tienen que ser de Submundos", post.call_args.kwargs["json"]["messages"][1]["content"])
+        pairs = [({"veta": v}, n) for n, v in enumerate(("IA", "IA", "Fraudes", "Teorías", "Privacidad", "Teorías", "Teorías"))]
+        self.assertEqual([p[1] for p in cazador.balanced(pairs, tuple(cazador.VETAS))], [3, 5, 4, 0, 2, 6, 1])  # lo suyo primero, y después la del mejor
+
+    def test_few_stories_from_the_usa(self):
+        items = [{"titulo": f"T{n}", "enlace": f"https://a.com/{n}", "fecha": "", "hn": "", "texto": "", "veta": "Fraudes"} for n in range(1, 8)]
+        places = ("Estados Unidos", "EE.UU.", "Reino Unido", "Colombia", "Australia", "global", "Rusia")
+        self.with_keys()
+        with mock.patch.object(requests, "post", return_value=reply(content=json.dumps({"elegidos": [{"n": n, "pais": p} for n, p in enumerate(places, 1)]}))):
+            self.assertEqual([i["titulo"] for i in cazador.choose(items, 5, lambda _s: None)], ["T1", "T4", "T5", "T6", "T7"])
+            self.assertEqual([i["titulo"] for i in cazador.choose(items, 6, lambda _s: None)], ["T1", "T2", "T4", "T5", "T6", "T7"])
+
+    def test_what_moves_right_now_comes_from_the_web(self):
+        self.with_keys()
+        rows = [{"que": "Bloqueador de GPS", "detalle": "es un bombillo", "enlace": "https://x.com/a"}, {"que": "Sin enlace", "detalle": ""}]
+        with mock.patch.object(requests, "post", return_value=reply(content=json.dumps({"temas": rows}))) as post:
+            [found] = cazador.from_web("aparatos")
+            self.assertEqual((found["titulo"], found["enlace"]), ("Bloqueador de GPS: es un bombillo", "https://x.com/a"))
+            self.assertEqual(post.call_args.kwargs["json"]["tools"], [{"type": "browser_search"}])
+            self.assertEqual(post.call_args.kwargs["json"]["model"], cazador.BUSCADOR)  # no el que investiga los guiones
+        with mock.patch.object(requests, "post", side_effect=requests.ConnectionError):
+            self.assertEqual(g.browse("x"), {})
+        with mock.patch.object(cazador, "from_web", return_value=[]) as web:
+            cazador.sources(cazador.VENDEHUMOS, 0)[0]()
+            self.assertIn(web.call_args.args[0], cazador.BUSQUEDAS[cazador.VENDEHUMOS])
+        self.assertEqual(len(cazador.sources(cazador.VENDEHUMOS, 2, 1)), 3)
+        with mock.patch.object(cazador, "from_web", return_value=[]) as web, mock.patch.object(cazador, "get", side_effect=requests.ConnectionError), \
+                mock.patch.object(cazador.time, "sleep"), self.assertRaises(g.GuionlisysError):
+            cazador.headlines()
+        web.assert_called_once()  # cada búsqueda gasta mucho cupo: una por caza, sin importar cuántas vetas haya
+
+    def test_long_articles_keep_the_best_parts(self):
+        dull, strong = "Nada interesante por aquí, de verdad que no. " * 6, "Police said the secret documents were fake. " * 5
+        page = "".join(f"<p>{p}</p>" for p in ("Así empieza todo, con una llamada rara a medianoche en Medellín. " * 3, *[dull] * 12, strong, dull)).encode()
+        with mock.patch.object(cazador, "get", return_value=page):
+            text = cazador.article("https://a.com/x", 900)
+        self.assertTrue(text.startswith("Así empieza todo"))
+        self.assertIn("secret documents", text)
+        self.assertLessEqual(len(text), 910)
+        self.assertEqual(cazador.ends("uno dos tres cuatro cinco seis siete ocho nueve diez", 30).split(" […] ")[1], "nueve diez")
 
     def test_old_cases_are_the_exception(self):
         now = cazador.date.today().year
@@ -1087,8 +1133,18 @@ class Tests(unittest.TestCase):
         self.assertIn("It was me", card)
         old = [({"veta": cazador.RELATOS, "enlace": str(n), "fecha": "1999-"}, "x") for n in range(3)]
         self.assertEqual(cazador.recent(old, 2), old)  # aquí la fecha da igual
-        pairs = [({"veta": v}, n) for n, v in enumerate(("IA", "IA", "Relatos", "Relatos", "Relatos"))]
-        self.assertEqual([p[1] for p in cazador.balanced(pairs, ("IA", "Relatos"))], [0, 2, 3, 1, 4])
+
+    def test_latin_american_stories_are_read_with_their_ending(self):
+        posts = [{"title": {"rendered": "La casa"}, "link": f"https://radioambulante.org/{kind}/la-casa", "excerpt": {"rendered": "<p>Alguien vivía ahí.</p>"}, "date": "2019-01-02T00:00:00"}
+                 for kind in ("audio", "transcripcion")]
+        said = "".join(f"<p>{t}</p>" for t in ("Todo empezó una noche en Bogotá, cuando se perdió la comida de la nevera. " * 60, "Al final era el vecino, que tenía llave desde siempre y nadie sabía."))
+        about = '<p>Un resumen del episodio, con lo que pasó en esa casa durante varios meses seguidos.</p><a href="https://radioambulante.org/transcripcion/la-casa">x</a>'
+        with mock.patch.object(cazador, "get", side_effect=[json.dumps(posts).encode(), about.encode(), said.encode()]):
+            [episode] = cazador.from_ambulante(1)
+            text = cazador.article(episode["enlace"], 1500)
+        self.assertEqual((episode["titulo"], cazador.year(episode, "")), ("La casa: Alguien vivía ahí.", 2019))
+        self.assertTrue(text.startswith("Un resumen"))
+        self.assertTrue(text.endswith("era el vecino, que tenía llave desde siempre y nadie sabía."))
 
     def test_only_recent_stories_from_hacker_news_and_github(self):
         with mock.patch.object(cazador, "get", return_value=b'{"hits": []}') as get:
@@ -1100,6 +1156,100 @@ class Tests(unittest.TestCase):
                 source()
         self.assertEqual(sum(" created:>20" in c.args[0] for c in github.call_args_list), 3)
         self.assertTrue(all(cazador.sources(vein) for vein in cazador.VETAS))
+
+    def test_a_myth_denied_right_away_is_not_a_made_up_fact(self):
+        script = "El reloj de al lado graba lo que usted dice [foto]. Mentira, no graba nada [sin imagen]. Lo que hace es resumir la charla y mostrarla. Y al que habla nadie le avisa de eso."
+        self.assertTrue(guionista.cleared("El reloj de al lado graba lo que usted dice.", script))
+        self.assertFalse(guionista.cleared("Lo que hace es resumir la charla", script))
+        self.assertFalse(guionista.cleared("El reloj de al lado graba lo que usted dice.", script.replace("Mentira, no graba nada", "Lo trae la beta")))
+
+    def test_myths_and_snake_oil_have_their_own_voice(self):
+        self.with_keys()
+        estrategias.test("El hecho más fuerte primero")
+        for vein, mark, tone, tested in ((cazador.PRIVACIDAD, g.MITO, "Humor", ""), (cazador.VENDEHUMOS, g.HUMO, "Grosero", "con: El hecho más fuerte primero")):
+            card, sent = g.idea_card({"ruta": "", "ideas": [{**IDEA, "veta": vein}]}, 1), []
+            self.assertIn(mark, card)
+            with mock.patch.object(requests, "post", side_effect=lambda url, json=None, **_: sent.append(str(json)) or (
+                    reply(content='{"sin_respaldo": []}') if "sin_respaldo" in str(json) else self.writer())):
+                done = guionista.write(card, tone="Humor")
+            self.assertEqual((done["tono"], done["estrategia"]), (tone, tested))  # un mito no puede cumplir la estrategia de gancho: no entra en la prueba
+            self.assertEqual(any("suelta el mito exagerado" in s for s in sent), vein == cazador.PRIVACIDAD)
+        with mock.patch.object(guionista, "find_deilafe", return_value="d.lnk"), mock.patch.object(guionista.os, "startfile", create=True) as start:
+            guionista.open_deilafe(done)
+        self.assertIn("--tono=Humor", start.call_args.kwargs["arguments"])  # deiLafe no conoce el grosero
+
+    def tier(self, **more):
+        names = ("Uno", "Dos", "Tres", "Cuatro", "Cinco")
+        talk = self.HOOK + " [foto de una tele]. " + " ".join(f"En {level}, el {name}: lo pillaron vendiendo lo que usted ve en la sala, sin avisarle ni mierda [foto de {name}]." if n < 2 else
+                                                         f"En {level}, el {name}: lo pillaron vendiendo lo que usted ve en la sala, sin avisarle a nadie [foto de {name}]."
+                                                         for n, (level, name) in enumerate(zip("DCBAS", names))) + " ¿El Tres iba más arriba, sí o no? [sin imagen]"
+        return self.script(guion=talk, tier=[{"nivel": level, "nombre": name} for level, name in zip("DCBAS", names)], **more)
+
+    def test_tier_list_rules(self):
+        good = guionista.parse_script(json.dumps(self.tier()), tiers=True)
+        self.assertEqual(guionista.review(good, ""), [])
+        rows = good["tier"]
+        for bad, expected in ((rows[::-1], "de menor a mayor"), (rows[:4], "En S va un solo caso"), ([*rows[:4], {"nivel": "S", "nombre": "Fantasma"}], "no se nombran en el guion: Fantasma"),
+                              ([{**r, "nivel": "S" if r["nivel"] == "S" else "D"} for r in rows], "al menos 4 niveles")):
+            self.assertIn(expected, " | ".join(tierlist.problems(bad, good["guion"])))
+        for broken in ({"tier": rows[:2]}, {"tier": [{"nivel": "Z", "nombre": "x"}] * 5}, {}):
+            with self.assertRaises((ValueError, KeyError)):
+                tierlist.parse(broken)
+        self.assertNotIn("tier", guionista.parse_script(json.dumps(self.script())))
+
+    def test_tier_list_from_theme_to_script(self):
+        self.with_keys()
+        estrategias.test("El hecho más fuerte primero")
+        cases = [{"nombre": f"Caso {n}", "articulo": f"Caso {n}", "idioma": "es", "busca": "x"} for n in range(6)]
+        page = json.dumps({"query": {"pages": {"1": {"title": "Caso", "fullurl": "https://es.wikipedia.org/wiki/Caso", "extract": "Lo pillaron vendiendo datos de la gente sin avisar. " * 20}}}}).encode()
+
+        def ai(url, json=None, **_):
+            asked = str(json)
+            sent.append(asked)
+            return (reply(content="{}") if "tools" in json else reply(content=self.dumps({"casos": cases})) if "casos reales que tengan" in asked
+                    else reply(content='{"sin_respaldo": []}') if "sin_respaldo" in asked else reply(content=self.dumps(self.tier())))
+
+        sent = []
+        with mock.patch.object(requests, "post", side_effect=ai), mock.patch.object(cazador, "get", return_value=page):
+            with self.assertRaisesRegex(g.GuionlisysError, "Solo encontré 1 casos"):  # seis nombres que llevan al mismo artículo son uno
+                guionista.write("Los peores televisores", tiers=True)
+        with mock.patch.object(requests, "post", side_effect=ai), mock.patch.object(cazador, "read_wiki", return_value="Lo pillaron vendiendo datos. " * 20):
+            done = guionista.write("Los peores televisores", tiers=True)
+        self.assertEqual((done["tema"], done["estrategia"], [t["nivel"] for t in done["tier"]], done["avisos"]), ("Los peores televisores", "", list("DCBAS"), []))
+        self.assertEqual(len(done["fuentes"]), 6)
+        self.assertTrue(any("Es una tier list" in s and "Caso: Caso 5" in s for s in sent))
+
+    def test_tier_themes_pile_up_and_teach(self):
+        self.with_keys()
+        first, second, third = tierlist.TEMAS[:3]
+        self.assertEqual([r["tema"] for r in tierlist.load_themes()], list(tierlist.TEMAS))
+        self.assertEqual(tierlist.taste(), "")
+        sent, answer = [], reply(content=json.dumps({"temas": ["a", "b", "c", "d", first.upper()]}))
+        with mock.patch.object(requests, "post", side_effect=lambda _url, json, **_: sent.append(json["messages"][-1]["content"]) or answer):
+            self.assertEqual(tierlist.add_themes(tierlist.themes()), ["a", "b", "c", "d"])  # el repetido no vuelve a entrar
+            for theme, likes in ((first, True), (second, False), (third, False), ("a", False), ("b", True), ("b", None)):
+                tierlist.judge(theme, likes)
+            guionista.save([{"titulo": "T", "guion": "x", "tema": third, "gusta": False}, {"titulo": "U", "guion": "x", "tema": "El mío", "gusta": True}])
+            with self.assertRaises(g.GuionlisysError):  # las mismas otra vez, aunque una esté eliminada
+                tierlist.themes()
+        self.assertNotIn("PREMIADOS", sent[0])
+        self.assertIn(f"PREMIADOS por él, el estilo que quiere: {first}; El mío.\nCon los que ya hizo un guion: {third}.\nELIMINADOS por malos: a; {second}.", sent[-1])
+        self.assertEqual([r["tema"] for r in tierlist.load_themes()], ["a", "b", "c", "d", *tierlist.TEMAS])  # se acumulan: no se borra ninguno
+        self.assertEqual([r["gusta"] for r in tierlist.load_themes()][:6], [False, None, None, None, True, False])
+        for n in range(30):
+            tierlist.add_themes([f"tema {n}"])
+        self.assertEqual(len(tierlist.load_themes()), len(tierlist.TEMAS) + 34)
+        tierlist.themes_file().write_text("roto", encoding="utf-8")
+        with self.assertRaises(g.GuionlisysError):
+            tierlist.load_themes()
+
+    def test_tier_themes_of_older_versions_stay(self):
+        g.save_option("temas_tier", ["viejo", "viejo", "otro"])
+        self.assertEqual([r["tema"] for r in tierlist.load_themes()], ["viejo", "otro"])
+
+    @staticmethod
+    def dumps(data):
+        return json.dumps(data)
 
     def test_theory_is_told_as_a_theory(self):
         self.with_keys()
@@ -1133,6 +1283,27 @@ class Tests(unittest.TestCase):
         self.assertNotIn("que el usuario premió\n", g.system_prompt())
         premiadas.award({}, IDEA)  # cambió de opinión
         self.assertNotIn("le aburrieron\n", g.system_prompt())
+
+    def test_a_loved_script_teaches_and_forgives_its_idea(self):
+        self.with_keys()
+        premiadas.bore(IDEA)
+        self.assertIn("le aburrieron", g.system_prompt())
+        g.add_result(IDEA["titulo"], "Otro gancho")  # la volvió guion: la quitó de la lista, no le aburrió
+        g.save({**g.CAZA}, [IDEA])
+        self.assertNotIn("le aburrieron\n", g.system_prompt())
+        self.assertIn("convirtió en guion\n\n- La pecera", g.system_prompt())
+        script = {"titulo": "Pecera", "gancho": "Otro gancho", "guion": "Otro gancho [foto de una pecera]. Y era él.", "pie": "x"}
+        guionista.save([script])
+        guionista.like(script)
+        self.assertEqual(premiadas.load(), [])
+        self.assertIn("> Otro gancho. Y era él.", guionista.loved(guionista.load()))
+        sent = []
+        with mock.patch.object(requests, "post", side_effect=lambda url, json=None, **_: sent.append(str(json)) or (
+                reply(content='{"sin_respaldo": []}') if "sin_respaldo" in str(json) else self.writer())):
+            guionista.write("Las teles")
+        self.assertTrue(any("le encantaron" in s and "Y era él" in s for s in sent))
+        guionista.like(next(s for s in guionista.load() if s.get("gusta")), False)
+        self.assertEqual(guionista.loved(guionista.load()), "")
 
     def test_skipped_ideas_teach_too(self):
         made, skipped, bored, asked = ({**IDEA, "titulo": t} for t in ("Hecha", "Pasada", "Marcada", "De mi texto"))
@@ -1359,6 +1530,125 @@ class Tests(unittest.TestCase):
         self.assertFalse(any("Ninguna IA pudo" in a for a in done["avisos"]))
         with mock.patch.object(requests, "post", side_effect=answer), mock.patch.object(guionista, "unsupported", return_value=None):
             self.assertIn("Ninguna IA pudo", guionista.write("un casino")["avisos"][0])
+
+    def test_tier_marks_go_after_each_case(self):
+        script = {"guion": "Los que más robaron [foto de billetes]. En D, Pepe Gómez vendía humo. [foto de Pepe] Cayó. En D también, la tal DMG [logo]. ¿Qué hacía? Tarjetas. "
+                           "Y a la B va InterBolsa. Nadie vio nada [captura]. En A, Odebrecht... Pagaron 11 millones [foto]. ¿Y en S? Agro Ingreso Seguro. Un desastre [foto]. "
+                           "¿Quién faltó? Inti Net, link en bio [sin imagen].",
+                  "tier": [{"nivel": n, "nombre": c} for n, c in (("D", "Pepe Gómez"), ("D", "DMG"), ("B", "InterBolsa"), ("A", "Odebrecht"), ("S", "Agro Ingreso Seguro"))]}
+        done = tierlist.marked(script)
+        for before, after in (("Cayó. [tier: D Pepe Gómez] En D también", 1), ("Tarjetas. [tier: D DMG] Y a la B", 1), ("[captura]. [tier: B InterBolsa] En A", 1),
+                              ("[foto]. [tier: A Odebrecht] ¿Y en S?", 1), ("[foto]. [tier: S Agro Ingreso Seguro] ¿Quién faltó?", 1)):
+            self.assertEqual(done.count(before), after, before)
+        self.assertEqual(tierlist.marked({**script, "guion": done}), done)  # dos veces no las repite
+        self.assertEqual(" ".join(cazador.re.sub(r"\[tier[^\]]*\] ?", "", done).split()), script["guion"])  # y no toca nada más
+        self.assertEqual(tierlist.marked({"guion": "Un guion normal. En D, nada."}), "Un guion normal. En D, nada.")
+
+    def test_tier_marks_reach_deilafe(self):
+        script = {"titulo": "Tier", "tono": "Humor", "guion": "En S, Pepe. Robó. ¿Sí o no?", "tier": [{"nivel": "S", "nombre": "Pepe"}]}
+        with mock.patch.object(guionista, "find_deilafe", return_value="x.lnk"), mock.patch.object(guionista.os, "startfile", create=True):
+            guionista.open_deilafe(script)
+        self.assertEqual((g.DATA / "deilafe/Tier.txt").read_text(encoding="utf-8"), "En S, Pepe. Robó. [tier: S Pepe] ¿Sí o no?")
+
+    def test_usage_lines(self):
+        now = datetime(2026, 12, 25, 17, 30).timestamp()
+        said = ("You are using your subscription\n\nCurrent session: 10% used · resets Dec 25, 8pm (America/Bogota)\nCurrent week (all models): 17.5% used · resets Jan 2, 3:30am\n"
+                "Current week (Otro): 0% used\n\n  83%  Start fresh when you switch tasks")
+        session, week = cuota.read_usage(said, now)
+        self.assertEqual((session["nombre"], round(session["queda"], 3), session["lleno"]), ("sesión", 0.9, datetime(2026, 12, 25, 20).timestamp()))
+        self.assertEqual((week["nombre"], round(week["queda"], 3), week["lleno"]), ("semana", 0.825, datetime(2027, 1, 2, 3, 30).timestamp()))
+        self.assertEqual(cuota.moment("8am", now), datetime(2026, 12, 26, 8).timestamp())
+        self.assertEqual(cuota.moment("mañana", now), 0)
+        self.assertEqual([cuota.lasts(s) for s in (5, 3540, 7200, 9000, 90000, 180000)], ["1 min", "59 min", "2 h", "2 h 30 min", "1 día 1 h", "2 días 2 h"])
+
+    def test_quota_rows(self):
+        self.assertEqual(cuota.rows(), [])
+        self.with_keys()
+        self.assertEqual([(r["nombre"], r["queda"], r["texto"]) for r in cuota.rows()], [("Gemini", 1, "disponible"), ("Groq", 1, "disponible")])
+        qwen, oss = "qwen/qwen3.8-27b", "openai/gpt-oss-120b"
+        good = reply(headers={"x-ratelimit-limit-requests": "1000", "x-ratelimit-remaining-requests": "400", "x-ratelimit-reset-requests": "14h24m0s"})
+        cuota.note(qwen, good)
+        self.assertEqual(cuota.rows()[1]["texto"], "40 % · 14 h 24 min")
+        busy = reply(429)
+        busy.text = "Rate limit reached on tokens per minute (TPM). Please try again in 7.5s"
+        cuota.note(oss, busy)
+        self.assertNotIn(oss, cuota.load()["modelos"])  # el límite por minuto se pasa solo
+        busy.text = "Rate limit reached on tokens per day (TPD): Limit 200000. Please try again in 1h30m"
+        cuota.note(oss, busy)
+        self.assertIn("40 %", cuota.rows()[1]["texto"])  # el otro modelo todavía contesta
+        cuota.note(qwen, busy)
+        self.assertEqual((cuota.rows()[1]["queda"], cuota.rows()[1]["texto"]), (0, "agotada · 1 h 30 min"))
+        cuota.note(qwen, good)
+        self.assertIn("40 %", cuota.rows()[1]["texto"])  # contestó: ya no está agotada
+
+    def test_quota_counts_the_tokens_groq_does_not_tell(self):
+        self.with_keys()
+        oss, now = "openai/gpt-oss-120b", 1_800_000_000.0
+        used = lambda total, cached: json.dumps({"usage": {"total_tokens": total, "prompt_tokens_details": {"cached_tokens": cached}}})
+        free = {"x-ratelimit-limit-requests": "100", "x-ratelimit-remaining-requests": "99", "x-ratelimit-reset-requests": "14m24s"}
+        with mock.patch.object(cuota.time, "time", return_value=now) as clock:
+            answer = reply(200, headers=free)
+            answer.json = lambda: json.loads(used(50_000, 10_000))
+            cuota.note(oss, answer)
+            self.assertEqual(cuota.rows()[1]["texto"], "80 % · 4 h 48 min")  # 40.000 de 200.000
+            tag = cuota.mark("b")
+            cuota.DEILAFE.with_name("cuota.json").write_text(json.dumps({"modelos": {
+                f"groq|{tag}|{oss}": {"visto": now, "limite": 100, "quedan": 90, "lleno": now + 8640, "gastos": [[now, 60_000]]},
+                f"groq|otra|{oss}": {"visto": now, "gastos": [[now, 90_000]]}}}), encoding="utf-8")
+            self.assertEqual(cuota.rows()[1]["texto"], "50 % · 12 h")  # con los 60.000 de deiLafe
+            clock.return_value = now + 6 * 3600
+            self.assertEqual(cuota.rows()[1]["texto"], "75 % · 6 h")  # Groq devuelve 50.000 cada 6 horas
+            empty = reply(429)
+            empty.text = "on tokens per day (TPD): Limit 200000, Used 199000, Requested 3000. Please try again in 14m24s"
+            cuota.note(oss, empty)
+            clock.return_value += 900
+            self.assertEqual(cuota.rows()[1]["texto"], "1 % · 23 h 38 min")  # con la cuenta que dio Groq
+        self.assertNotIn('"b"', (g.DATA / "cuota.json").read_text(encoding="utf-8"))
+
+    def test_quota_of_gemini_ends_at_pacific_midnight(self):
+        self.with_keys()
+        full = reply(429)
+        full.text = "quotaId: GenerateRequestsPerDayPerProjectPerModel-FreeTier, retryDelay: 23s"
+        names = [m[3] for m in g.MODELOS if m[0] == "Gemini"]
+        noon = datetime(2026, 12, 25, 12, tzinfo=timezone.utc).timestamp()
+        with mock.patch.object(cuota.time, "time", return_value=noon):
+            cuota.note(names[0], full)
+            self.assertEqual((cuota.rows()[0]["queda"], cuota.rows()[0]["texto"]), (0.75, "3 de 4 modelos · 20 h"))
+            for name in names:
+                cuota.note(name, full)
+            self.assertEqual(cuota.rows()[0]["texto"], "agotada · 20 h")
+
+    def test_quota_spent_by_deilafe_counts(self):
+        self.with_keys()
+        tag = cuota.hashlib.sha256(b"b").hexdigest()[:16]
+        until = cuota.time.time() + 3600
+        cuota.DEILAFE.write_text(json.dumps({f"groq|{tag}|{m[3]}": until for m in g.MODELOS if m[0] == "Groq"} | {"groq|otra|x": until}), encoding="utf-8")
+        self.assertEqual(cuota.rows()[1]["texto"], "agotada · 1 h")
+        cuota.DEILAFE.write_text("roto", encoding="utf-8")
+        self.assertEqual(cuota.rows()[1]["texto"], "disponible")
+
+    def test_quota_of_the_own_command(self):
+        self.assertFalse(cuota.due())
+        soon = (datetime.now() + timedelta(hours=2)).strftime("%b %d, %I:%M%p").lower()
+        code = f"print('Current session: 95% used · resets {soon}'.encode().decode())"
+        g.save_option("comando", {"nombre": "Mi IA", "escribir": ["x"], "cuota": [sys.executable, "-X", "utf8", "-c", code]})
+        self.assertEqual(cuota.rows()[0]["texto"], "leyendo…")
+        self.assertTrue(cuota.due())
+        cuota.refresh()
+        row = cuota.rows()[0]
+        self.assertEqual((row["nombre"], round(row["queda"], 2)), ("Mi IA · sesión", 0.05))
+        self.assertRegex(row["texto"], r"^5 % · (2 h|1 h 59 min)$")
+        self.assertFalse(cuota.due())
+        g.save_option("comando", {"nombre": "Mi IA", "escribir": ["x"], "cuota": ["no-existe.exe"]})
+        cuota.refresh()
+        self.assertEqual(round(cuota.rows()[0]["queda"], 2), 0.05)  # si falla, se queda lo último que dijo
+
+    def test_ask_ai_saves_what_is_left(self):
+        self.with_keys()
+        answers = [reply(429)] * 4 + [reply(200, GOOD, {"x-ratelimit-limit-requests": "1000", "x-ratelimit-remaining-requests": "990", "x-ratelimit-reset-requests": "14m24s"})]
+        with mock.patch.object(requests, "post", side_effect=answers):
+            g.ask_ai([], json.loads, lambda _m: None)
+        self.assertEqual(cuota.rows()[1]["texto"], "99 % · 14 min")
 
 
 if __name__ == "__main__":

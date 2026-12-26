@@ -30,6 +30,9 @@ TOPE_PAREJAS = 15
 ESPERA = 2      # días: pasadas las primeras 24 horas, la gente que se va en 3 segundos ya casi no cambia. Las vistas sí
 #: Con qué se juzga según la parte que cambia; si no está aquí, con la gente que se va en 3 segundos. Un remate no puede cambiar los 3 primeros segundos.
 JUEZ = {"historia": "segundos", "tema": "pasados"}
+CORTO = "Entre 65 y 75 palabras habladas. Se recorta el contexto, no el remate."
+#: Cómo se llamaba antes lo mismo: los guiones ya son más cortos que eso.
+CAMBIADAS = {"Entre 120 y 135 palabras habladas. Se recorta el contexto, no el remate.": CORTO}
 #: Para empezar. Apuntan a lo que más pesa en las vistas: que no se vayan en los 3 primeros segundos y que lo compartan.
 PROPUESTAS = (
     ("El hecho más fuerte primero", "gancho", "La primera frase es el hecho más fuerte de la historia, entero: quién le hizo qué a quién. Sin rodeos antes: nada de "
@@ -39,7 +42,7 @@ PROPUESTAS = (
     ("Dos cosas que no pegan", "gancho", "El gancho junta dos cosas que no tienen nada que ver, sin explicar la relación: «Hackearon un casino "
                                          "por la pecera». La explicación se guarda para después."),
     ("Una cifra en el gancho", "gancho", "El gancho lleva una cifra del material, la más absurda, dicha en palabras fáciles."),
-    ("Guion corto", "historia", "Entre 120 y 135 palabras habladas. Se recorta el contexto, no el remate."),
+    ("Guion corto", "historia", CORTO),
     ("Para mandárselo a alguien", "tema", "El remate retrata a una persona que todos conocen (el tío que abre todos los enlaces, el que "
                                           "comparte la clave) y la última frase pide mandárselo justo a esa persona."),
 )
@@ -59,7 +62,7 @@ def load() -> List[Dict[str, Any]]:
         rows = [{"nombre": n, "parte": p, "instruccion": i, "estado": "idea", "sola": False, "nota": ""} for n, p, i in PROPUESTAS]
     else:
         try:
-            rows = [{"nombre": str(r["nombre"]), "parte": str(r.get("parte") or ""), "instruccion": str(r["instruccion"]),
+            rows = [{"nombre": str(r["nombre"]), "parte": str(r.get("parte") or ""), "instruccion": CAMBIADAS.get(str(r["instruccion"]), str(r["instruccion"])),
                      "estado": r["estado"] if r.get("estado") in ORDEN else "idea", "sola": bool(r.get("sola")), "nota": str(r.get("nota") or "")}
                     for r in json.loads(strategies_file().read_text(encoding="utf-8"))]
         except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:

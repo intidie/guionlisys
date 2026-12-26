@@ -44,6 +44,12 @@ def bore(idea: Dict[str, str]) -> None:
     g.write_json(prized_file(), [row] + [r for r in load() if not same(r, idea)])
 
 
+def forgive(title: str) -> None:
+    """Esa idea ya no cuenta como aburrida."""
+    if any(not r["gusta"] and r["ideas"][0]["titulo"] == title for r in load()):
+        g.write_json(prized_file(), [r for r in load() if r["gusta"] or r["ideas"][0]["titulo"] != title])
+
+
 def unpin(idea: Dict[str, str]) -> None:
     """La baja de arriba, pero la IA sigue aprendiendo de ella."""
     g.write_json(prized_file(), [{**r, "anclada": False} if same(r, idea) else r for r in load()])
@@ -53,11 +59,17 @@ def remove(idea: Dict[str, str]) -> None:
     g.write_json(prized_file(), [r for r in load() if not same(r, idea)])
 
 
+def bored() -> set:
+    """Los títulos de las que le aburrieron. Si volvió guion una y después la quitó de la lista, no es que le aburriera."""
+    written = {r["titulo"] for r in g.load_results()}
+    return {r["ideas"][0]["titulo"] for r in load() if not r["gusta"]} - written
+
+
 def judged_alone() -> tuple:
     """De las ideas que buscó el programa, las que el usuario volvió guion y las que leyó y dejó pasar. De la más nueva a la más vieja."""
     import repetidos
 
-    said = {r["ideas"][0]["titulo"] for r in load()}
+    said = {r["ideas"][0]["titulo"] for r in load() if r["gusta"]} | bored()
     written = {r["titulo"] for r in g.load_results()}
     ideas = [i for batch in reversed(repetidos.history()) if batch.get("tipo") == "caza" for i in batch["ideas"] if i["titulo"] not in said]
     return [i for i in ideas if i["titulo"] in written][:ENSENAN], [i for i in ideas if i["titulo"] not in written][:PASARON]
@@ -65,12 +77,13 @@ def judged_alone() -> tuple:
 
 def prompt() -> str:
     def section(title: str, liked: bool) -> str:
-        rows = [r["ideas"][0] for r in load() if r["gusta"] == liked][:ENSENAN]
+        rows = [r["ideas"][0] for r in load() if (r["gusta"] if liked else r["ideas"][0]["titulo"] in dull)][:ENSENAN]
         return f"## {title}\n\n" + "\n".join(f"- {i['titulo']} | gancho: {i['gancho']} | {i['premisa']}" for i in rows) if rows else ""
 
     def short(title: str, ideas: List[Dict[str, str]]) -> str:
         return f"## {title}\n\n" + "\n".join(f"- {i['titulo']} | gancho: {i['gancho']}" for i in ideas) if ideas else ""
 
+    dull = bored()
     made, skipped = judged_alone()
     parts = list(filter(None, (section("Ideas que el usuario premió", True), short("Ideas que convirtió en guion", made),
                                section("Ideas que le aburrieron", False), short("Ideas que leyó y dejó pasar: no lo convencieron", skipped))))

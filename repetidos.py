@@ -25,6 +25,10 @@ VACIAS = set("para como este esta esto estos estas pero porque cuando donde desd
              "despues mientras contra segun dice dicen decir mas menos mucho muchos personas gente anos vez veces cosa cosas parte manera forma pasa "
              "pasar paso unos unas eran fueron siendo tras ante bajo dentro fuera que con los las del por una sin sus the and for was has been with from "
              "that this its son les fue era hay muy ese esa eso proyecto gratis github estrellas open source".split())
+#: Salen en historias que no tienen nada que ver: que se repitan no dice que el protagonista sea el mismo. Con las seis primeras letras, como todo.
+DE_PASO = {w[:6] for w in ("colombia mexico argentina chile peru brasil venezuela ecuador bolivia cuba espana francia italia alemania inglaterra reino estados unidos eeuu china rusia "
+                           "ucrania india japon corea iran israel gaza africa america latina europa bogota medellin meta facebook instagram whatsapp google youtube tiktok apple "
+                           "iphone android chatgpt openai microsoft windows amazon telegram twitter reddit wikipedia internet fbi cia nsa pentagono interpol flipper trump musk").split()}
 
 
 def mode() -> str:
@@ -88,7 +92,7 @@ class Memory:
             return 0.0
         close = self.weight(shared) / (self.weight(a["palabras"]) * self.weight(b["palabras"])) ** .5
         # El mismo protagonista en los dos títulos, aunque se cuente otra cosa de él.
-        same = {w for w in a["cabeza"] & b["cabeza"] & (a["nombres"] | b["nombres"]) if self.count[w] <= RARO}
+        same = {w for w in a["cabeza"] & b["cabeza"] & (a["nombres"] | b["nombres"]) if self.count[w] <= RARO and w not in DE_PASO}
         return max(close, PARECIDO) if same else close
 
     def find(self, idea: Dict[str, str], batch: str = "") -> Dict[str, Any] | None:

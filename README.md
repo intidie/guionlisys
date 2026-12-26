@@ -1,6 +1,6 @@
 # Guionlisys
 
-Busca historias reales y raras de tecnología e internet, escribe el guion del reel con su pie de Instagram y aprende de cómo
+Busca historias reales y de nicho (conspiraciones con documentos, privacidad, submundos, misterios, repos), escribe el guion del reel con su pie de Instagram y aprende de cómo
 les fue a los que ya publicaste. También trabaja con un texto o una imagen que le pases.
 
 [![Descargar Guionlisys.exe](https://img.shields.io/badge/Descargar-Guionlisys.exe-2f6feb?style=for-the-badge&logo=windows)](https://github.com/intidie/guionlisys/releases/latest/download/Guionlisys.exe)
@@ -17,7 +17,7 @@ les fue a los que ya publicaste. También trabaja con un texto o una imagen que 
    pulsa **Dame ideas**.
 4. Pulsa **Crear guion** en la idea que te guste, o **Escribir el guion** para ir directo desde tu texto o imagen.
 
-El menú de la izquierda sigue el orden del trabajo: **Crear** (Ideas, Guiones), **Medir** (En vivo, Reels, Estadísticas, Pronóstico) y **Mejorar**
+El menú de la izquierda sigue el orden del trabajo: **Crear** (Ideas, Tier lists, Guiones), **Medir** (En vivo, Reels, Estadísticas, Pronóstico) y **Mejorar**
 (Estrategias, Lo aprendido).
 
 ## Los guiones
@@ -25,12 +25,13 @@ El menú de la izquierda sigue el orden del trabajo: **Crear** (Ideas, Guiones),
 Crear uno tarda de medio minuto a dos, según lo cargadas que estén las IA gratuitas. El programa:
 
 1. **Investiga**: lee el artículo de la idea y busca en la web (con la clave de Groq; si falla, con la de Claude).
-2. **Escribe** tres versiones a la vez y se queda con la mejor, según [`guion.md`](guion.md): gancho de 10 palabras, voz de parcero con malicia y groserías, pistas visuales entre
+2. **Escribe** tres versiones a la vez y se queda con la mejor, según [`guion.md`](guion.md): entre 75 y 105 palabras (menos de 30 segundos), gancho de 10, voz de parcero con malicia y groserías, pistas visuales entre
    `[ ]`, pregunta que divide y pie con palabras de búsqueda. Le pasa también tus mejores y peores reels.
 3. **Revisa** con reglas fijas (duración, gancho, cifras que no están en las fuentes, frases de robot, hashtags, cebo que
    Instagram castiga) y con otra IA, que busca afirmaciones sin respaldo. Lo que falla se corrige hasta dos veces.
 
-Con **Tono de los guiones** eliges Humor, Serio o Ultra serio, los mismos de deiLafe. En Auto lo decide la IA según el tema. La marca solo
+Con **Tono de los guiones** eliges Humor, Grosero, Serio o Ultra serio. En Auto lo decide la IA según el tema. Grosero es Humor sin pelos en la lengua (en deiLafe
+se abre como Humor), y es el que usan siempre las ideas de Vendehumos, salvo que elijas Ultra serio. La marca solo
 se nombra con las frases de "Firma de la marca" de `guion.md`: si la IA escribe otra, el programa la cambia.
 
 En **Guiones** queda cada uno con sus fuentes, otros ganchos (con **Usar** cambias el del guion) y qué dicen tus números sobre reels parecidos. Eso es
@@ -41,14 +42,31 @@ fuentes antes de grabarlo**.
 Al terminar se abre deiLafe (el programa que hace los videos) con el guion puesto, si está instalado (busca su acceso directo). Se
 puede apagar en **Guiones**. Con **Ajustes → Editar mi voz** cambias cómo escribe.
 
+### Mito y realidad
+
+En Privacidad y en Repos el gancho exagera a propósito («Con esto cualquiera desbloquea su celular») y el guion cuenta la realidad antes de la mitad. Otra IA revisa
+que el mito quede aclarado. Esos guiones no entran en la estrategia que se esté probando, porque no podrían cumplirla.
+
+### Tier lists
+
+En **Tier lists** eliges un tema o escribes el tuyo. El programa busca casos reales en la web y en Wikipedia, lee la fuente de cada uno y escribe el guion con
+cinco, de D a S. En **Guiones** sale con su tablero. De las personas se critica lo que hicieron, con fuente; nunca su cuerpo ni su salud.
+
+Al abrirlo en deiLafe (o con **Copiar guion**) lleva una marca al terminar cada caso, como `[tier: D nombre]`. Ahí el video saca el tablero dos segundos y la imagen
+de ese caso cae en su puesto.
+
+**Generar más temas** suma otros a la lista, sin quitar los que ya están. **☆ Premiar** sube un tema y hace que los próximos se le parezcan; **Eliminar** lo quita y hace que
+la IA evite ese estilo (justo después sale **Deshacer eliminar**). También cuentan los temas con los que ya hiciste guion.
+
 **Copiar prompt** es la alternativa: deja la idea lista para la skill `reel-guionista` de Claude, que está en [`skill/`](skill/).
 
 ## Cómo aprende
 
-No se entrena ningún modelo: antes de cada guion, la IA lee una libreta de lecciones que sale de cuatro sitios.
+No se entrena ningún modelo: antes de cada guion, la IA lee una libreta de lecciones que sale de cinco sitios.
 
 - **Lo que corriges en deiLafe**: compara el guion que te dio con el que usaste y saca la regla.
 - **Lo que le dices**: en cada guion, "¿Qué no te gustó?". Queda como regla fija y manda sobre las demás.
+- **Los guiones que te encantaron**: con **☆ Me encantó**, en Guiones, la IA lo lee antes de escribir los siguientes para llevar la historia igual.
 - **Los fallos que repite** en sus primeros borradores.
 - **Tus números de Instagram**: qué parte falló en cada reel, frente a lo normal tuyo. El gancho (cuántos pasan de los 3 segundos), la
   historia (cuánto ven los que se quedaron) o el tema (cuántos lo comparten o guardan).
@@ -120,20 +138,41 @@ Si tienes otro programa que recibe un texto y responde con otro, puedes usarlo a
 como `"comando": {"nombre": "Mi IA", "escribir": ["C:/mi-ia.exe"]}`. En Ajustes puedes marcar que escriba antes que
 las gratuitas.
 
+### Cuota disponible
+
+En **Guiones**, arriba a la izquierda, cada IA tiene una barra con lo que le queda y en cuánto se recarga. Mirarla no gasta nada:
+
+- **Groq** dice cuántos pedidos le quedan cada vez que contesta. También tiene un tope de tokens al día (200.000 por modelo en el plan gratuito) que no informa, y que suele acabarse antes:
+  Guionlisys los cuenta, y la barra enseña lo que se vaya a acabar primero. Si usas esa clave en otro programa, esa parte no la ve hasta que Groq avise.
+  Buscar en la web es lo que más gasta (de 20.000 a 90.000 tokens cada vez): **Búscame temas** usa otro modelo, con su propio cupo, para no quitárselo a los guiones.
+- **Gemini** no da la cifra: sale *disponible*, o cuántos de sus modelos siguen contestando.
+- Lo que deiLafe gasta con las mismas claves también cuenta.
+- **Tu propio programa**, si le pones `"cuota": ["C:/mi-ia.exe", "--cuota"]` dentro de `"comando"`: un comando que diga lo que queda, sin gastarlo, en líneas como
+  `Current session: 10% used · resets Dec 25, 8pm`. Se lee cada 5 minutos mientras miras esa pantalla.
+
 ## De dónde salen los temas
 
-**Búscame temas** busca en seis vetas. Casi todo es de los últimos años, menos en Relatos, donde la fecha da igual. Elige una o déjalo en **Todo**:
+**Búscame temas** busca en once vetas. Elige una o déjalo en **De todo un poco**, que siempre trae Teorías y Privacidad si encuentra algo bueno. Lo que ya contó
+todo el mundo se descarta, y en todas se busca el hilo: quién sabía, quién ganó y qué se borró. Solo una de cada tres
+historias puede ser de Estados Unidos o del Reino Unido.
 
-- **Investigación**: lo que una empresa o un gobierno hizo o tapó. De The Intercept, ProPublica, OCCRP, ICIJ, Bellingcat, InsightCrime, Vorágine,
-  Connectas, The Guardian y los escándalos documentados en Wikipedia.
-- **Teorías**: sospechas que nadie ha cerrado, pegadas a algo documentado. La ficha separa lo documentado de la teoría, y el guion la cuenta como
+- **Teorías**: conspiraciones con papeles: empresas de fachada, contratos secretos, archivos borrados. De The Black Vault (documentos desclasificados), Declassified UK,
+  IntelNews, SpyTalk, All-Source Intelligence, Zero Day, Wikipedia y la web. La ficha separa lo documentado de la teoría, y el guion la cuenta como
   teoría, sin decir si es verdad o mentira. Si la investigación encuentra algo en contra, te lo avisa a ti.
+- **Privacidad**: cómo te rastrean y cómo volverte un fantasma. De la EFF, R3D, Citizen Lab, The Markup, Schneier, The Guardian y la web.
+- **Submundos**: comunidades reales con ideales raros o prohibidos. Se cuenta quiénes son y qué les costó, nunca cómo se hace lo que hacen.
+- **Investigación**: lo que un poderoso hizo o tapó. De Vorágine, Cuestión Pública, Verdad Abierta, Connectas, CIPER, Armando.info, OCCRP, ICIJ, Bellingcat, los reportajes
+  largos de The Guardian y Wikipedia en español e inglés.
+- **Misterios**: casos documentados sin explicación. De Wikipedia, Damn Interesting y BBC Mundo.
+- **Fraudes**: estafas, robos, impostores y hackeos con personaje y truco. De OCCRP, The Record, BleepingComputer, Sixth Tone y Wikipedia.
+- **Historia**: venganzas, traiciones y estupideces que cambiaron un imperio, contadas como chisme.
 - **Repos**: proyectos de GitHub que dan miedo por lo que permiten. Más de la mitad, nacidos en los últimos dos años.
 - **IA**: de la base de incidentes de IA, 404 Media, Futurism, Rest of World, Wired y Hacker News.
-- **Internet**: hackeos, estafas y misterios con personaje y truco. De BleepingComputer, The Record, TechCrunch, Ars Technica, The Register y Hacker News.
-- **Relatos**: cosas que le pasaron a gente de verdad. Pesan el doble. De los hilos de Reddit y los relatos de lectores que recogió BuzzFeed, la serie
-  «Experience» de The Guardian (una persona cuenta lo que le pasó, desde 2008), Damn Interesting y Wikipedia. Reddit no deja que un programa lo lea
-  directamente; si ves una buena ahí, pega el texto en **O parte de algo que viste**. Lo que nadie comprobó se cuenta como testimonio.
+- **Vendehumos**: aparatos, trucos, cursos y apps «de hacker» que son puro humo. Uno de vez en cuando. Los busca en la web en el momento (con la clave de Groq), y en
+  Colombiacheck, Maldita, Chequeado y Snopes.
+- **Relatos**: cosas que le pasaron a alguien, contadas como si te pasaran a ti. Solo las que tienen una explicación que le da la vuelta a todo. De Radio Ambulante, la serie
+  «Experience» de The Guardian y los hilos de Reddit que recogió BuzzFeed. Reddit no deja que un programa lo lea directamente; si ves una buena ahí, pega el texto en
+  **O parte de algo que viste**. Lo que nadie comprobó se cuenta como testimonio.
 
 La IA elige las mejores y propone otras que conoce; esas también se buscan en Wikipedia, así que ninguna sale de memoria. **☆ Premiar** y **Aburrida**
 le enseñan tu gusto. También aprende sola de lo que haces: qué ideas volviste guion y cuáles dejaste pasar.

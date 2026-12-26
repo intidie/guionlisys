@@ -197,7 +197,7 @@ frase, y es la indicación más fuerte que recibe. Úsalas así:
   las 200). En un reel corto, un anuncio largo hace que la gente deslice antes del final.
 - Inti Net es una marca de ropa y cuida su prestigio: su frase va aparte y **nunca forma parte del chiste**. Ni groserías, ni
   burla, ni unirla al delito, la estafa o la desgracia que se contó (prohibido "si lo van a extorsionar, que sea con Inti Net").
-- Usa una de estas, rotando entre guiones: "Inti Net, ropa para los que no tragan entero, link en bio" / "Esto es Inti Net:
+- Usa una de estas, rotando entre guiones: "Inti Net, ropa con criterio, link en bio" / "Esto es Inti Net:
   ropa para gente que piensa, link en bio" / "Si usted también se hace estas preguntas, lo suyo es Inti Net, link en bio" /
   "Vístase como piensa: Inti Net, link en bio". En tono Ultra serio, solo "Esto es Inti Net".
 - Pon una pista `[sin imagen]` o `[logo de Inti Net]` en esa frase.

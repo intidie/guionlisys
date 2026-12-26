@@ -17,7 +17,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List
 
-__version__ = "2.3.0"
+__version__ = "2.5.0"
 
 #: Lo que viene con el programa (dentro del .exe, PyInstaller lo deja en _MEIPASS).
 BASE = Path(getattr(sys, "_MEIPASS", None) or Path(__file__).resolve().parent)
@@ -60,6 +60,8 @@ EXTRA = {"qwen/qwen3.8-27b": {"reasoning_effort": "none"}, "openai/gpt-oss-120b"
 #: Lo que se pide cuando el usuario no da nada: que el programa busque los temas.
 #: En la ficha de una teoría. Con ella, el guion la cuenta sin dar veredicto.
 TEORIA = "Es una teoría"
+MITO = "Lleva un mito"    # el gancho exagera y el guion lo aterriza
+HUMO = "Es puro humo"     # se desarma con rabia
 CAZA = {"tipo": "caza", "texto": "", "imagen": "", "ruta": ""}
 
 CAMPOS = ("titulo", "gancho", "premisa", "tecnico", "giro", "polemica", "pregunta", "verificar")
@@ -452,6 +454,7 @@ def ask_ai(messages: List[Dict[str, Any]], parse: Callable[[str], Any], on_model
     """
     import requests  # aquí y no arriba: así la ventana abre antes
 
+    import cuota
     import respaldo
 
     keys = load_keys()
@@ -478,6 +481,7 @@ def ask_ai(messages: List[Dict[str, Any]], parse: Callable[[str], Any], on_model
             try:
                 on_model(f"{service} ({model})")
                 reply = requests.post(url, json=body, timeout=timeout, headers={"Authorization": f"Bearer {keys[key]}"})
+                cuota.note(model, reply)
                 if reply.status_code != 200:
                     failures.append(f"{model}: {explain_status(reply.status_code)}")
                     wait = str(reply.headers.get("retry-after") or "")
@@ -508,6 +512,24 @@ def ask_ai(messages: List[Dict[str, Any]], parse: Callable[[str], Any], on_model
         except (ValueError, KeyError, IndexError, TypeError, AttributeError):
             failures.append(f"{name}: respondió algo que no se entiende")
     raise GuionlisysError("Ninguna IA respondió bien:\n  " + "\n  ".join(failures))
+
+
+def browse(ask: str, model: str = "openai/gpt-oss-120b") -> Dict[str, Any]:
+    """Le pide a Groq que busque en la web: su mensaje, con las páginas que abrió. Vacío si no hay clave o no contestó. Gasta mucho: de 20.000 a 90.000 tokens."""
+    import requests
+
+    import cuota
+
+    if not (key := load_keys().get("GROQ_API_KEY")):
+        return {}
+    body = {"model": model, "messages": [{"role": "user", "content": ask}], "reasoning_effort": "low",
+            "tools": [{"type": "browser_search"}], "tool_choice": "auto", "temperature": 0.3}
+    try:
+        reply = requests.post(GROQ_URL, json=body, timeout=60, headers={"Authorization": f"Bearer {key}"})
+        cuota.note(body["model"], reply)
+        return reply.json()["choices"][0]["message"] if reply.status_code == 200 else {}
+    except (requests.RequestException, ValueError, KeyError, IndexError, TypeError):
+        return {}
 
 
 def explain_status(code: int) -> str:
@@ -556,6 +578,10 @@ def idea_card(batch: Dict[str, Any], number: int) -> str:
     theory = idea.get("veta") == "Teorías"
     if theory:
         lines.append(f"- {TEORIA}: se cuenta como teoría, sin decir si es verdad o mentira.")
+    if idea.get("veta") in ("Privacidad", "Repos"):
+        lines.append(f"- {MITO}: el gancho exagera a propósito y antes de la mitad se cuenta la realidad.")
+    if idea.get("veta") == "Vendehumos":
+        lines.append(f"- {HUMO}: hay que llevarle la contraria, con pruebas y sin pelos en la lengua.")
     for label, field in (("Gancho", "gancho"), ("Documentado" if theory else "Cómo", "tecnico"), ("La teoría" if theory else "Giro", "giro"), ("Polémica", "polemica"),
                          ("Pregunta", "pregunta"), ("Verificar", "verificar")):
         if idea[field]:

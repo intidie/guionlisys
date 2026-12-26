@@ -15,8 +15,13 @@ import guionista
 import guionlisys as g
 import instagram
 import pruebas
+import tierlist
 from estilo import C, CHECK, FIELD, PRIMARY, QUIET, UI, Page, renew, scale
 from tabla import Table
+from ventana_cuota import Quota
+
+#: Los colores de siempre de las tier lists, apagados para que no griten.
+NIVELES = {"S": "#d98478", "A": "#d9a878", "B": "#d4c06a", "C": "#a9c27f", "D": "#8fb1b9"}
 
 
 class Scripts(Page):
@@ -32,15 +37,21 @@ class Scripts(Page):
         self.auto.pack()
         self.body.grid_columnconfigure(0, weight=4, uniform="col")
         self.body.grid_columnconfigure(1, weight=9, uniform="col")
-        self.body.grid_rowconfigure(0, weight=1)
+        self.body.grid_rowconfigure(1, weight=1)
+        self.quota = Quota(self.app, self.body)
+        self.quota.grid(row=0, column=0, sticky="ew", padx=(0, 10), pady=(0, 10))
         self.list = Table(self.body, (("titulo", "Guion", 0, "w"), ("estado", "", 84, "e")), self.open)
-        self.list.grid(row=0, column=0, sticky="nsew", padx=(0, 10))
+        self.list.grid(row=1, column=0, sticky="nsew", padx=(0, 10))
         self.detail = ctk.CTkScrollableFrame(self.body, fg_color=C["bg"], scrollbar_button_color=C["line"], corner_radius=0)
-        self.detail.grid(row=0, column=1, sticky="nsew")
+        self.detail.grid(row=0, column=1, rowspan=2, sticky="nsew")
         self.chosen = ""
         self.working = ""  # el guion que se está subiendo o del que se escribe la versión B: de uno en uno
 
+    def opened(self) -> None:
+        self.quota.read()
+
     def fill(self) -> None:
+        self.quota.read(60)  # después de escribir uno, que se vea lo que gastó
         self.scripts = guionista.load()
         self.trials = {t["gancho"]: t for t in self.guard(pruebas.load) or []}
         self.reels = {r["gancho"]: r for r in g.load_results() if r["reel"] and r["gancho"]}
@@ -77,14 +88,18 @@ class Scripts(Page):
             self.text(box, f"Publicado el {reel['fecha']} · {self._state(script)[0]}", "ok", 12)
         for warning in script["avisos"]:
             self.text(box, f"Revisa: {warning}", "warn", 12, pady=(2, 0))
+        if script.get("tier"):
+            self._board(box, script["tier"])
         if script.get("estrategia", "").startswith("con: "):
             self.text(box, f"Prueba la estrategia «{script['estrategia'][5:]}»", "ok", 12, pady=(2, 0))
         foot = self.row(box, pady=(10, 0))
         self.button(foot, "Abrir en deiLafe", lambda: self.deilafe(script), PRIMARY, 140)
-        for name, value in (("Copiar guion", script["guion"]), ("Copiar pie", script["pie"]), ("Copiar título", script["titulo"])):
+        for name, value in (("Copiar guion", tierlist.marked(script)), ("Copiar pie", script["pie"]), ("Copiar título", script["titulo"])):
             button = self.button(foot, name, lambda: None, padx=(8, 0))
             button.configure(command=lambda b=button, v=value: self.copy(b, v))
         self.link(foot, "Borrar", lambda: self.remove(script), side="right")
+        liked = script.get("gusta")
+        self.link(foot, "★ Me encantó" if liked else "☆ Me encantó", lambda: self.like(script, not liked), "ok" if liked else "muted", side="right")
         self._read(box, script["guion"], 15)
         self._trial(box, script)
         if script["otros_ganchos"] and script["gancho"] not in self.trials:
@@ -108,6 +123,21 @@ class Scripts(Page):
         for url in script["fuentes"]:
             if url.startswith(("https://", "http://")):
                 self.link(links, url.split("/")[2].removeprefix("www."), lambda u=url: webbrowser.open(u), "ok")
+
+    def _board(self, box: Any, tier: List[Dict[str, str]]) -> None:
+        """El tablero: una fila por nivel, con el S arriba."""
+        board, by = self.row(box, pady=(10, 2)), scale(box)
+        board.grid_columnconfigure(1, weight=1)
+        for y, (level, color) in enumerate(NIVELES.items()):
+            names = "   ·   ".join(t["nombre"] for t in tier if t["nivel"] == level)
+            tk.Label(board, text=level, bg=color, fg=C["accent_text"], font=(UI, -round(15 * by), "bold"), width=3, bd=0).grid(row=y, column=0, sticky="nsew", pady=round(by))
+            tk.Label(board, text=names, bg=C["raised"], fg=C["text"], font=(UI, -round(13 * by)), anchor="w", bd=0, padx=round(10 * by), pady=round(6 * by)).grid(
+                row=y, column=1, sticky="nsew", pady=round(by))
+
+    def like(self, script: Dict[str, Any], on: bool) -> None:
+        if self.guard(lambda: guionista.like(script, on) or True):
+            self.app.say("Anotado: los próximos guiones van a aprender de este." if on else "Ya no se usa de ejemplo.", "ok")
+            self.after(10, self.refresh)  # después: no se puede destruir el enlace que se está pulsando
 
     # -------------------------------------------------------------- reel de prueba
 

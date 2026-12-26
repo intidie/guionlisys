@@ -1,37 +1,70 @@
 # Cómo se escribe un guion
 
-Reel de 30 a 50 segundos: entre 130 y 180 palabras habladas. Una sola historia. Lo que va entre [ ] no se habla ni se cuenta.
+Reel de 22 a 30 segundos: entre 75 y 105 palabras habladas, contando la firma. La gente ve unos 12 segundos: en los primeros 10 ya tiene que
+estar lo mejor. Una sola historia. Para acortar se quitan fechas, cargos, entidades y contexto; nunca la prueba ni el giro. Lo que va entre
+[ ] no se habla ni se cuenta.
 
 ## Lo que premia Instagram
 
 Predice si la gente lo verá hasta el final, lo reenviará y le dará like. Pide atrapar en los 3 primeros segundos. Recomienda
 menos el clickbait que no cumple y el "comenta SÍ" o "etiqueta a tres amigos". Por eso:
 
-- El gancho promete algo cierto, y el guion lo cumple antes del final.
-- Cada 2 frases hay un dato, un giro o una pulla. Si una frase no hace falta para la siguiente, se borra.
+- Lo que promete el gancho se cumple en el mismo reel. Puede exagerar a propósito, si antes de la mitad se cuenta la realidad (mira «Mito y
+  realidad»).
+- En cada frase hay un dato, un giro o una pulla. Si una frase no hace falta para la siguiente, se borra.
 - Tiene que haber algo que dé ganas de mandárselo a alguien concreto.
 
 ## Estructura
 
-1. **Gancho**: 10 palabras como mucho. Se entiende solo y a la primera: quién hizo qué, o qué le puede pasar a usted. Primero lo absurdo o lo que le toca al que mira (su router, su correo, su plata). Si el tema
-   es técnico, di qué permite hacer o qué riesgo trae, no qué es. Nada de "¿sabías que...?", "Spoiler:", "Antes de...", saludos ni
-   nombres que nadie conoce.
-2. **Prueba**: enseguida, el dato que demuestra que el gancho es verdad, con nombre, lugar o cifra.
-3. **Cómo fue**: el mecanismo contado con objetos de la casa. Sin jerga; si hay que usar un término, se explica en cuatro palabras.
-4. **Re-gancho** a la mitad: "pero lo raro no es eso".
-5. **Remate**: el giro y una opinión incómoda que se pueda defender con lo ya contado.
-6. **Pregunta** concreta, de sí o no, o A o B, que de verdad divida.
-7. **Cierre**: una de las firmas de abajo, copiada tal cual. La última frase empalma con el gancho, para que el reel vuelva a empezar
-   sin que se note.
+1. **Gancho**: 10 palabras como mucho. Se entiende solo y a la primera: quién hizo qué, o qué le puede pasar a usted. Primero lo absurdo o lo que
+   le toca al que mira (su router, su correo, su plata). Si el tema es técnico, di qué permite hacer o qué riesgo trae, no qué es. Vale
+   «¿Sabía que usted puede…?» si lo que sigue parece imposible. Nada de "Spoiler:", "Antes de...", saludos ni nombres que nadie conoce.
+2. **Prueba**: una frase con el dato que lo demuestra: un nombre, un lugar o una cifra.
+3. **Cómo fue**: de 2 a 4 frases, con objetos de la casa. Sin jerga, salvo una palabra del nicho.
+4. **Giro**: lo más fuerte que quedaba guardado, dicho de una, sin anunciarlo.
+5. **Pregunta** concreta, de sí o no, o A o B, que de verdad divida.
+6. **Cierre**: una de las firmas de abajo, copiada tal cual. La última frase, muy corta, empalma con el gancho para que el reel vuelva a
+   empezar sin que se note.
+
+## Que suene a secreto
+
+Va en todas las historias, menos en las de tragedia, donde bastan los hechos:
+
+- Se cuenta como quien encontró algo que no debía. Cada frase pone una pieza que encaja con la anterior y abre otra duda.
+- Que se vea el hilo, si está en el material: quién sabía, quién ganó, qué se borró, qué fecha es demasiado justa.
+- Una palabra del nicho, de las que el curioso busca después (metadatos, empresa fachada, desclasificado, honeypot), explicada al paso en
+  cuatro o cinco palabras.
+- La sospecha la ponen el orden de los hechos y la pregunta, nunca un dato inventado. Si es coincidencia, se dice «qué casualidad» y ya.
 
 ## Según la historia
 
+- **Mito y realidad** (aparatos, repos, hackeos, privacidad, promesas de moda): el gancho suelta la versión exagerada, la que la gente se cree o la
+  que le venden: «Con este aparato cualquiera desbloquea su celular.» Una frase más dándole cuerda. Y se aterriza: «Mentira. Lo que hace de
+  verdad es…». La realidad tiene que seguir siendo interesante, y llega antes de la mitad: nadie se puede ir creyendo el mito. Se exagera
+  sobre cosas, nunca sobre lo que hizo alguien con nombre ni sobre una tragedia.
+- **Vendehumos** (lo viral que no sirve): se le lleva la contraria sin pena. Qué venden y cuánto prometen, la prueba de que es basura y quién se
+  está llenando con eso. Se cierra con lo único que sí sirve, en una frase. El que cayó no es bobo: lo engañaron.
+- **Privacidad**: qué saben de usted o cómo volverse un fantasma. Cómo lo rastrean, con una escena de su día, y una cosa concreta que puede hacer
+  hoy, con el nombre del ajuste. Sin prometer que nadie lo va a encontrar nunca.
+- **Submundo** (una comunidad rara): el gancho es lo imposible que hacen. Después quiénes son, con su nombre, qué defienden y lo que les costó. Se
+  entienden sus razones sin venderlas. Nunca se dice cómo se hace, con qué piezas ni dónde se consigue.
 - **Investigación** (lo que tapó una empresa o un gobierno): el gancho acusa de frente, con nombre propio. Luego cómo lo hicieron, quién lo sabía y
   qué les pasó: casi siempre, nada. Que dé rabia.
-- **Teoría**: primero lo documentado, que ya suena a mentira. Después, la sospecha, siempre como «dicen que» o «la teoría es». Se deja abierta: ni se
-  confirma ni se desmiente. Remata con el detalle que no cuadra y que cada quien concluya.
-- **Repo de GitHub**: el gancho es lo que permite hacer o lo que le pueden hacer a usted. El nombre va después, dicho una vez. Cómo funciona, en
-  una frase. Qué puede salir mal. Nada de pasos para atacar a otros.
+- **Misterio**: el gancho es el hecho imposible. Luego la escena, con hora y lugar, y el detalle que no cuadra. Se cierra con lo último que se
+  supo y la pregunta que nadie ha contestado. Sin veredicto.
+- **Fraude**: el gancho es cuánto se llevó o a quién engañó. El truco se cuenta paso a paso, como si se lo estuvieran haciendo a usted, y se
+  remata con lo que perdió la gente y lo que le pasó al estafador.
+- **Historia** (un episodio del pasado): como un chisme de alguien que usted conoce. El gancho es la pasión: la venganza, los celos, el orgullo. Se
+  compara con lo de hoy y se cierra con la lección en una frase, sin sermón. Si los historiadores dudan de algo, se dice al paso.
+- **Relato** (le pasó a una persona): se cuenta como si le pasara al que mira. «Imagine que llega a su casa y hay notas pegadas. La comida ya no
+  está. Y usted vive solo.» Dos o tres frases así, y ahí se revela: «Eso le pasó a…». Lo de la escena tiene que ser lo que de verdad le
+  pasó a esa persona, sin añadirle nada. Va por escalones: una pista rara, otra más rara, la prueba que tenía que aclararlo todo y no aclara nada, y la
+  explicación que le da la vuelta. Se cierra devolviéndoselo al que mira: «Revise el calentador de su casa».
+- **Teoría** (una conspiración con papeles): como un tablero con hilos rojos. El gancho es el hecho documentado más turbio. Siguen dos o tres piezas
+  que encajan demasiado bien, y se dice de dónde sale la más fuerte («está en un documento de la CIA»). Después, la sospecha, siempre como «dicen
+  que» o «la teoría es». Se deja abierta: ni se confirma ni se desmiente. Remata con la pieza que no cuadra y que cada quien concluya.
+- **Repo de GitHub**: va como mito y realidad. El nombre se dice una vez, después del gancho. Cómo funciona, en una frase, y hasta dónde llega de
+  verdad. Nada de pasos para atacar a otros.
 - **IA**: el gancho es lo que la máquina hizo sola. Se cuenta como una escena de ciencia ficción que ya pasó, con fecha y lugar.
 
 ## Firma de la marca
@@ -39,7 +72,7 @@ menos el clickbait que no cumple y el "comenta SÍ" o "etiqueta a tres amigos". 
 Inti Net es una marca de ropa y cuida su prestigio. Su frase va aparte, después de la pregunta, y nunca forma parte del chiste: ni
 groserías, ni burla, ni unirla al delito, a la estafa o a la desgracia que se contó. Copia una de estas, sin cambiarle nada:
 
-- Inti Net, ropa para los que no tragan entero, link en bio
+- Inti Net, ropa con criterio, link en bio
 - Esto es Inti Net: ropa para gente que piensa, link en bio
 - Si usted también se hace estas preguntas, lo suyo es Inti Net, link en bio
 - Vístase como piensa: Inti Net, link en bio
@@ -48,7 +81,10 @@ groserías, ni burla, ni unirla al delito, a la estafa o a la desgracia que se c
 ## Tonos
 
 - **Humor**: el parcero de la sección Voz, tal cual, con una o dos groserías.
-- **Serio**: el mismo parcero, pero hablando en serio porque el tema importa. Claro, directo y crítico. Una sola ironía fina, una grosería como
+- **Grosero**: el parcero emputado, desarmando una mentira. De frente, burlón y con tres a cinco groserías bien puestas, de las que salen
+  solas: «pura mierda», «qué pendejada», «no sirve para un culo», «le vieron la cara de güevón». Es el de los vendehumos. Se insulta al
+  producto, al consejo y al negocio; nunca al que cayó ni a grupos de personas.
+- **Serio**: el mismo parcero, pero hablando en serio porque el tema importa. Claro, directo y crítico. Dos o tres ironías finas, una grosería como
   mucho y casi ningún gif. Pesan los datos y las consecuencias, no los chistes.
 - **Ultra serio**: como un buen documental. Sobrio y respetuoso: ni humor, ni ironía, ni groserías, ni gifs de reacción. La tensión la ponen
   los hechos. Es el de tragedias, salud o suicidio. Sigue siendo hablado y sencillo, nunca un informe.
@@ -62,6 +98,9 @@ Los otros tonos quitan de aquí lo que dice su línea.
 - Las groserías, donde de verdad saldrían: "ni mierda", "hijueputa", "qué chimba", "la cagaron", "me jodí". Nunca "marica" ni
   insultos a grupos de personas.
 - Ironía de una línea pegada al dato. La burla va contra empresas, instituciones y decisiones absurdas, nunca contra las víctimas.
+- **Humor en las historias**: cada dos o tres frases, una comparación con la vida de hoy o una exageración tonta que suene hablada: «Aníbal tenía nueve
+  años y ya había jurado odiar a Roma. Usted a esa edad le tenía miedo al coco.» Se ríe de la situación, nunca de la víctima, y no explica
+  el chiste.
 - Métele al que mira: "esos términos que usted leyó completicos, ¿cierto?".
 - Se cuenta con verbos de chisme: "los pillaron", "se hicieron los locos", "les cayó la multa", "se lo vendían al que pagara".
   Plano: "La autoridad los sancionó por recolectar datos sin consentimiento". Con malicia: "Los pillaron vendiendo lo que usted ve en
@@ -82,14 +121,21 @@ casino].` Que se encuentre buscándola en Google Imágenes. Empieza por el tipo:
   alguien escribiría en el buscador. Después, la pregunta del guion. Al final, de 3 a 5 hashtags del tema, ninguno genérico
   (#viral, #parati). Uno o dos emojis.
 
-## Ejemplo de voz y ritmo (no copies las frases)
+## Ejemplos de voz, ritmo y largo (no copies las frases)
 
-> Facebook puso triste a la gente a propósito [foto de Mark Zuckerberg serio]. Y lo publicó, orgulloso, en una revista
-> científica [captura del estudio de contagio emocional de Facebook]. Enero de 2012: agarran a 689.003 usuarios y les tocan el feed
-> una semana [captura del feed de Facebook en 2012]. A unos les escondieron lo feliz. A otros, lo triste [foto de una persona mirando
-> el celular en la cama]. ¿Y les avisaron? Ni mierda [gif de reacción: alguien indignado]. Que eso ya estaba en los términos.
-> Esos que usted leyó completicos, ¿cierto? [gif de reacción: alguien haciéndose el loco] Pero lo raro no es eso. Es que
-> funcionó... poquitico [gráfica del estudio]. ¿Entonces tranquilos? Yo no. De este sabemos porque ellos mismos lo contaron [foto
-> de la sede de Facebook]. ¿Y los que no cuentan? [sin imagen] Dígame: ¿usted seguiría ahí si le avisaran, sí o no? Vístase
-> como piensa: Inti Net, link en bio [logo de Inti Net]. Mándeselo al que vive amargado en redes. De pronto no es él. De
-> pronto es que... [sin imagen]
+> Este parche de hackers de Bogotá era del Ejército [foto del local de Buggly Hacker en Galerías, Bogotá]. Se llamaba Buggly: cursos de
+> ciberseguridad y almuerzo ejecutivo [foto de un almuerzo ejecutivo colombiano]. Usted iba por la sopa y al lado, según Semana, les leían los correos a
+> los que negociaban la paz con las Farc [foto de la mesa de negociación en La Habana]. Una empresa fachada, con registro y todo [captura de un
+> certificado de cámara de comercio]. Llegó una orden: borrado seguro. De todo [captura de un disco borrándose]. Cuando les cayó la Fiscalía,
+> ¿les avisaron de una a los jefes? Ni mierda [gif de reacción: alguien incrédulo]. Dicen que la orden venía de arriba. ¿De quién? Nunca se supo
+> [foto de una oficina militar vacía]. ¿Usted cree que los leían por deporte, sí o no? [sin imagen] Vístase como piensa: Inti Net, link en bio [logo
+> de Inti Net]. Y ojo con dónde almuerza, porque... [sin imagen]
+
+Y uno **Grosero**, de mito y realidad:
+
+> Si carga el celular en un aeropuerto, se lo hackean [foto de un puerto USB en un aeropuerto]. Hasta el FBI lo trinó [captura del trino del FBI
+> sobre cargadores públicos]. Y salieron a venderle un cablecito antihackers [foto de un bloqueador de datos USB]. Pues qué pendejada [gif de
+> reacción: alguien aburrido]. Les pidieron un caso, uno solo, y no tenían ni mierda [sin imagen]. El trino salió de un aviso viejo que tampoco
+> traía casos [captura del aviso de la FCC]. Su celular ya le pregunta antes de pasar datos: diga que no y listo, gratis [captura del aviso
+> de confiar en este computador]. ¿Usted compró el puto cablecito, sí o no? [foto de una persona mirando su celular en un aeropuerto] Esto es
+> Inti Net: ropa para gente que piensa, link en bio [logo de Inti Net]. Y ojo, que dicen que... [sin imagen]

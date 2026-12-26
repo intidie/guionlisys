@@ -18,7 +18,7 @@ import repetidos
 from estilo import C, FIELD, MENU, PLAIN, PRIMARY, QUIET, UI, Page, choice, renew
 
 AUTO = "Auto"     # el tono lo elige la IA
-TODO = "Todo"  # todas las vetas mezcladas
+TODO = "De todo un poco"
 REPETIR = {repetidos.PERMITIR: "Puede volver sobre historias que ya contaste.",
            repetidos.EVITAR: "No trae historias que ya contaste o que ya te salieron.",
            repetidos.VARIAR: "Además cambia el tipo de historia: otro culpable, otra víctima, otro daño."}
@@ -57,7 +57,8 @@ class Ideas(Page):
         self.hunt = ctk.CTkButton(row, text="Búscame temas", height=40, command=self.hunt_topics, **PRIMARY)
         self.hunt.pack(side="left", fill="x", expand=True)
         saved = g.load_option("veta", "")
-        self.vein = choice(box, [TODO, *cazador.VETAS], saved if saved in cazador.VETAS else TODO, self._set_vein, font=(UI, 11))
+        self.vein = ctk.CTkOptionMenu(box, values=[TODO, *cazador.VETAS], height=32, command=self._set_vein, **MENU)
+        self.vein.set(saved if saved in cazador.VETAS else TODO)
         self.vein.pack(fill="x", padx=14)
         self.text(box, "Temas repetidos", "muted", 12, padx=14, pady=(12, 4))
         choice(box, list(repetidos.MODOS), repetidos.mode(), self._set_repeat).pack(fill="x", padx=14)
@@ -294,7 +295,7 @@ class Ideas(Page):
 
     def script_idea(self, batch: Dict[str, Any], number: int, button: ctk.CTkButton) -> None:
         idea, tone = batch["ideas"][number - 1], self.chosen_tone()
-        self._write(lambda step: guionista.write(g.idea_card(batch, number), idea.get("enlace", ""), on_step=step, tone=tone), button, idea["titulo"])
+        self.app.write_script(lambda step: guionista.write(g.idea_card(batch, number), idea.get("enlace", ""), on_step=step, tone=tone), button, idea["titulo"])
 
     def script_this(self) -> None:
         """El guion de lo que hay escrito o de la imagen, sin pasar por las ideas."""
@@ -302,27 +303,6 @@ class Ideas(Page):
             tone = self.chosen_tone()
             if self.vein.get() == cazador.TEORIAS:
                 entry["texto"] += f"\n\n{g.TEORIA}: se cuenta como teoría, sin decir si es verdad o mentira."
-            self._write(lambda step: guionista.write(entry["texto"], image=entry["imagen"], on_step=step, tone=tone), self.direct, "")
-
-    def _write(self, work: Callable[[Callable[[str], None]], Dict[str, Any]], button: ctk.CTkButton, title: str) -> None:
-        if not self.app.ready():
-            return
-        name = button.cget("text")
-        button.configure(state="disabled", text="Escribiendo…")
-
-        def done(script: Dict[str, Any] | None, error: Exception | None) -> None:
-            if button.winfo_exists():
-                button.configure(state="normal", text=name)
-            if error:
-                self.app.say(str(error) if isinstance(error, (g.GuionlisysError, OSError)) else f"No pude escribir el guion: {type(error).__name__}", "err")
-                return
-            # El gancho y el pie de verdad: con ellos se reconoce el reel cuando se publique.
-            self.guard(lambda: g.add_result(title or script["titulo"], script["gancho"], script["pie"], script.get("estrategia", "")))
-            self.app.changed()
-            self.app.say(f"Guion listo: {script['titulo']}. Léelo antes de grabarlo.", "ok")
-            scripts = self.app.open("Guiones")
-            scripts.newest()
-            if g.load_option("abrir_deilafe", True) and guionista.find_deilafe():
-                scripts.deilafe(script)
-
-        self.app.background.start(lambda: work(lambda m: self.app.background.send(self.app.say, m)), done)
+            if self.vein.get() == cazador.VENDEHUMOS:
+                entry["texto"] += f"\n\n{g.HUMO}: hay que llevarle la contraria, con pruebas y sin pelos en la lengua."
+            self.app.write_script(lambda step: guionista.write(entry["texto"], image=entry["imagen"], on_step=step, tone=tone), self.direct)
