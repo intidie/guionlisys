@@ -7,7 +7,7 @@ from typing import Any, Callable, Dict, List, Sequence, Tuple
 
 import customtkinter as ctk
 
-from estilo import C, UI, scale
+from estilo import C, UI, on_width, scale
 
 
 class Table(ctk.CTkFrame):
@@ -39,8 +39,8 @@ class Table(ctk.CTkFrame):
         self.tree.grid(row=0, column=0, sticky="nsew", padx=(8, 0), pady=8)
         bar.grid(row=0, column=1, sticky="ns", pady=8, padx=(0, 2))
         self.tree.bind("<<TreeviewSelect>>", self._picked)
-        self.tree.bind("<Configure>", lambda e: self._fit(e.width / by))
         self.spare, self.seen = spare, tuple(c[0] for c in columns)
+        on_width(self.tree, lambda width: self._fit(width / by))
 
     def _fit(self, width: float) -> None:
         seen = [c[0] for c in self.columns]

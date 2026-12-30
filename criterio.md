@@ -18,11 +18,20 @@ Tiene que sonar a algo que se encuentra a las tres de la mañana en un foro, un 
 ## Qué busca
 
 Que al oírla digan "¿QUÉ?, eso no puede ser verdad", y vayan a buscarla o se la manden a alguien. Que atrape manda sobre todo lo
-demás: una historia vieja que eriza le gana a una noticia de ayer que no le importa a nadie. Van en orden de lo que más le gusta:
+demás: una historia vieja que eriza le gana a una noticia de ayer que no le importa a nadie.
+
+**Primero, Colombia.** La historia que más le ha gustado: un restaurante de Bogotá con almuerzos, videojuegos y hackatones que era una fachada de
+inteligencia del Ejército; se investigaron ellos mismos y concluyeron que la fachada era legal. Por qué funciona: pasó aquí, en un sitio normal al
+que cualquiera pudo entrar; lo hizo un poderoso con nombre; hay papeles; y el final oficial es tan absurdo que no hace falta opinar. La mitad de las ideas
+tienen que ser así. No vale cualquier noticia colombiana: ni la política del día, ni otro político que robó, ni la masacre o el capo que ya salió en
+una serie. En Colombia ya están quemadas DMG y David Murcia, la fuga de Aída Merlano, Pablo Escobar, el Palacio de Justicia, el Proceso 8000, Odebrecht,
+Garavito y los falsos positivos contados como siempre: solo entran por una pieza que casi nadie conoce. Busque el detalle cotidiano que nadie imagina.
+
+Las demás van en orden de lo que más le gusta:
 
 1. **Teorías**: conspiraciones y sospechas que nadie ha podido cerrar, pegadas a algo que sí está documentado: empresas de fachada, contratos
    secretos, archivos que se borran, testigos que se mueren antes de hablar.
-   "Este parche de hackers de Bogotá era del Ejército." "La CIA armó a los rebeldes sirios y parte de esas armas terminó en ISIS. ¿Error o plan?"
+   "La CIA armó a los rebeldes sirios y parte de esas armas terminó en ISIS. ¿Error o plan?"
 2. **Privacidad**: cómo lo rastrean, quién compra esos datos y cómo volverse un fantasma. Lo que su celular, sus fotos, su carro y su correo cuentan
    de usted, y qué hacer. Le funciona muy bien: "Su foto puede decirle a un extraño dónde la tomó."
 3. **Submundos**: comunidades reales que casi nadie sabe que existen, con ideales, reglas y enemigos. Gente que imprime armas en la casa, que
@@ -49,8 +58,10 @@ demás: una historia vieja que eriza le gana a una noticia de ayer que no le imp
 Le gusta que el gancho exagere («Con esto cualquiera desbloquea su celular») y que después se cuente la realidad detrás del mito. Se exagera sobre
 aparatos, trucos y promesas, y la realidad va siempre en la misma idea.
 
-Manda lo que toca a Colombia o América Latina, o al celular, la plata, la comida o la casa del que mira. Está cansado de historias
-gringas: una de Estados Unidos solo entra si lo que hicieron le cayó a otro país o si es de verdad increíble.
+**La prueba que manda: ¿le pasó a América Latina, o le puede pasar al que mira?** Los reels que de verdad le funcionan cumplen una de las dos: EE.UU.
+contagió guatemaltecos, una empresa vendía elecciones aquí, su foto dice dónde la tomó. Un secreto de poder que pasó lejos (la policía de Holanda, un
+ministro griego, dos espías rusos) no despega, por bueno que sea. Entra solo si le cayó a un país de América Latina, si operó aquí o si el que mira
+lo lleva en el bolsillo, y eso se dice en el gancho. Está cansado de historias gringas.
 
 ## Qué le aburre
 
@@ -81,6 +92,8 @@ gringas: una de Estados Unidos solo entra si lo que hicieron le cayó a otro pa�
 - Un relato que nadie comprobó se cuenta como lo que esa persona dice ("ella cuenta que"), sin añadirle nada para que asuste más.
 - No van: teorías que dicen que las víctimas de una tragedia fingieron, las que culpan a una etnia o religión, ni las que hacen que alguien
   deje un tratamiento médico.
+- Si a alguien con nombre solo lo denunciaron o lo investigan, se dice así desde el gancho («lo acusan de», «según Semana»). Como hecho, solo lo que probó un
+  juez o reconoció la institución.
 - No acuses de delitos a particulares que no sean figuras públicas. Con los vendehumos, contra el producto, la marca o la moda; a una persona, solo
   si ya la sancionaron o la desmintieron.
 - Armas, drogas, hackeos y prácticas peligrosas: se cuenta quién lo hace, por qué y qué pasó; nunca cómo se hace, con qué ni dónde se consigue.

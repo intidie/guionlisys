@@ -18,7 +18,7 @@ from PIL import Image, ImageDraw, ImageTk
 import estadistica
 import horas
 from estadistica import MEDIDAS, days
-from estilo import C, UI, back, scale
+from estilo import C, UI, back, on_width, scale
 from pronostico import rough, with_hook
 
 DATO = "#338ced"          # probado: se distingue del fondo y entre personas con daltonismo
@@ -160,7 +160,7 @@ class Chart(tk.Canvas):
         self.by = scale(parent)
         super().__init__(parent, bg=back(parent), height=round(height * self.by), highlightthickness=0, bd=0)
         self.paint, self.hits, self.near, self.job = paint, [], None, ""
-        self.bind("<Configure>", self._later)
+        on_width(self, self._later)
         self.bind("<Motion>", self._move)
         self.bind("<Leave>", lambda _e: self._clear())
         self.bind("<ButtonRelease-1>", lambda _e: self.near and self.near[3].startswith("https://") and webbrowser.open(self.near[3]))

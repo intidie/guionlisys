@@ -3,9 +3,12 @@ import base64
 import http.server
 import io
 import json
+import os
 import random
+import subprocess
 import sys
 import tempfile
+import textwrap
 import threading
 import unittest
 from datetime import datetime, timedelta, timezone
@@ -170,6 +173,9 @@ class Tests(unittest.TestCase):
         reels = [self.reel(n, 100 * n) for n in range(1, 6)] + [{**self.reel(7, 0), "datos": {}}]
         self.assertIsNone(next(r for r in instagram.merge([], reels) if r["reel"] == "7")["puntos"])
         self.assertEqual(instagram.measures({"vistas": 100, "compartidos": 3}), {"vistas": 100})
+        usual = {"vistas": 1000, "pasados": 0.03, "compartidos": 0.01}
+        shared, seen = ({"reel": "1", "fecha": "2026-01-01", "datos": {"vistas": v, "compartidos": c, "guardados": 20 * v // 1000}} for v, c in ((1000, 30), (3000, 30)))
+        self.assertGreater(instagram.strength(shared, usual), instagram.strength(seen, usual))  # que lo compartan pesa más que las vistas
 
     def test_reel_finds_its_idea_and_can_be_undone(self):
         idea = g.new_result("El casino y la pecera", "Hackearon un casino por la pecera", fecha="2026-01-01")
@@ -1059,11 +1065,24 @@ class Tests(unittest.TestCase):
         with mock.patch.object(requests, "post", return_value=reply(content=answer)) as post:
             chosen = cazador.choose(items, 5, lambda _s: None)
             self.assertEqual([i["enlace"] for i in chosen], ["https://a.com/0", "https://en.wikipedia.org/wiki/Danny_Casolaro", "https://a.com/3"])
-            self.assertIn("[Submundos · ] T2", post.call_args.kwargs["json"]["messages"][1]["content"])
+            self.assertIn("[Submundos · ] T3", post.call_args.kwargs["json"]["messages"][1]["content"])
             cazador.choose(items, 5, lambda _s: None, (cazador.SUBMUNDOS,))
             self.assertIn("Todos tienen que ser de Submundos", post.call_args.kwargs["json"]["messages"][1]["content"])
         pairs = [({"veta": v}, n) for n, v in enumerate(("IA", "IA", "Fraudes", "Teorías", "Privacidad", "Teorías", "Teorías"))]
         self.assertEqual([p[1] for p in cazador.balanced(pairs, tuple(cazador.VETAS))], [3, 5, 4, 0, 2, 6, 1])  # lo suyo primero, y después la del mejor
+
+    def test_half_of_the_stories_are_from_colombia(self):
+        items = [{"titulo": f"T{n}", "enlace": f"https://a.com/{n}", "fecha": "", "hn": "", "texto": "", "veta": "Colombia" if n == 8 else "Misterios"} for n in range(1, 10)]
+        rows = [{"n": n, "pais": "Colombia" if n in (6, 7, 9) else "Japón"} for n in range(1, 10)]
+        self.with_keys()
+        with mock.patch.object(requests, "post", return_value=reply(content=json.dumps({"elegidos": rows, "propuestos": [
+                {"veta": "Colombia", "articulo": "es:Caso Andrés Sepúlveda", "busca": "hacker"}]}))):
+            chosen = [i for i in cazador.choose(items, 4, lambda _s: None)]
+            self.assertEqual([i["titulo"] for i in chosen], ["T1", "Caso Andrés Sepúlveda", "T2", "T6", "T7"])  # las mejores de allá entran aunque vayan de últimas
+            self.assertTrue(chosen[1]["enlace"].startswith("https://es.wikipedia.org/"))
+            self.assertEqual([i["titulo"] for i in cazador.choose(items, 4, lambda _s: None, ("Misterios",))][:4], ["T1", "T2", "T3", "T4"])  # con una sola veta, no
+        pairs = [({"veta": v}, n) for n, v in enumerate(("Teorías", "Colombia", "IA", "Colombia", "Colombia", "Colombia"))]
+        self.assertEqual([p[1] for p in cazador.balanced(pairs, tuple(cazador.VETAS))], [1, 3, 4, 0, 2, 5])
 
     def test_few_stories_from_the_usa(self):
         items = [{"titulo": f"T{n}", "enlace": f"https://a.com/{n}", "fecha": "", "hn": "", "texto": "", "veta": "Fraudes"} for n in range(1, 8)]
@@ -1072,6 +1091,11 @@ class Tests(unittest.TestCase):
         with mock.patch.object(requests, "post", return_value=reply(content=json.dumps({"elegidos": [{"n": n, "pais": p} for n, p in enumerate(places, 1)]}))):
             self.assertEqual([i["titulo"] for i in cazador.choose(items, 5, lambda _s: None)], ["T1", "T4", "T5", "T6", "T7"])
             self.assertEqual([i["titulo"] for i in cazador.choose(items, 6, lambda _s: None)], ["T1", "T2", "T4", "T5", "T6", "T7"])
+        near = [{"n": n, "pais": "Grecia", "toca": t} for n, t in enumerate(("lejos", "lejos", "latam", "usted", "Lejos"), 1)]
+        with mock.patch.object(requests, "post", return_value=reply(content=json.dumps({"elegidos": near}))):
+            self.assertEqual([i["titulo"] for i in cazador.choose(items, 3, lambda _s: None)], ["T1", "T3", "T4"])  # un secreto que pasó lejos no despega
+            self.assertEqual(len(cazador.choose(items, 5, lambda _s: None)), 5)  # pero entra si no hay más
+            self.assertEqual([i["titulo"] for i in cazador.choose([{**i, "veta": "Misterios"} for i in items], 3, lambda _s: None)], ["T1", "T2", "T3"])
 
     def test_what_moves_right_now_comes_from_the_web(self):
         self.with_keys()
@@ -1544,6 +1568,16 @@ class Tests(unittest.TestCase):
         self.assertEqual(" ".join(cazador.re.sub(r"\[tier[^\]]*\] ?", "", done).split()), script["guion"])  # y no toca nada más
         self.assertEqual(tierlist.marked({"guion": "Un guion normal. En D, nada."}), "Un guion normal. En D, nada.")
 
+    def test_hits_go_right_after_their_word(self):
+        script = {"guion": "Esto era del Ejército [foto del Ejército]. Vendían sopa y nada más, durante muchos años seguidos, sin parar ni un día. [foto de legal] Dijeron que era legal. Inti Net.",
+                  "golpes": ["ejército", "legal", "Inti Net", "no está", "una frase demasiado larga aquí"]}
+        done = guionista.for_deilafe(script)
+        self.assertIn("del Ejército [golpe: Ejército] [foto del Ejército].", done)
+        self.assertIn("que era legal [golpe: legal]. Inti Net.", done)
+        self.assertEqual(done.count("[golpe"), 2)
+        self.assertEqual(guionista.for_deilafe({"guion": done, "golpes": ["sopa"]}), done)  # dos veces no las repite
+        self.assertEqual(guionista.for_deilafe({"guion": "Sin golpes."}), "Sin golpes.")
+
     def test_tier_marks_reach_deilafe(self):
         script = {"titulo": "Tier", "tono": "Humor", "guion": "En S, Pepe. Robó. ¿Sí o no?", "tier": [{"nivel": "S", "nombre": "Pepe"}]}
         with mock.patch.object(guionista, "find_deilafe", return_value="x.lnk"), mock.patch.object(guionista.os, "startfile", create=True):
@@ -1649,6 +1683,89 @@ class Tests(unittest.TestCase):
         with mock.patch.object(requests, "post", side_effect=answers):
             g.ask_ai([], json.loads, lambda _m: None)
         self.assertEqual(cuota.rows()[1]["texto"], "99 % · 14 min")
+
+
+    def window(self, code, seconds=60):
+        """Corre algo con la ventana de verdad en otro proceso: si se congela, se corta y la prueba falla."""
+        with tempfile.TemporaryDirectory() as home:
+            env = {**os.environ, "GUIONLISYS_HOME": home, "PYTHONUTF8": "1", "GEMINI_API_KEY": "", "GROQ_API_KEY": "", "INSTAGRAM_TOKEN": ""}
+            done = subprocess.run([sys.executable, "-c", "import ventana, time, gc, threading\n" + textwrap.dedent(code)], cwd=g.BASE, env=env, capture_output=True, text=True,
+                                  encoding="utf-8", timeout=seconds)
+        self.assertEqual(done.returncode, 0, done.stdout[-1500:] + done.stderr[-1500:])
+        return done.stdout
+
+    def test_window_never_spins(self):
+        """El 30 de diciembre de 2026 un aviso con varios títulos la congelaba siempre."""
+        self.window("""
+            w = ventana.App()
+            w.background.start = lambda *_: None
+            ventana.settles(w)
+            w.say(ventana.recognized(["Un título de guion bastante largo"] * 9))
+            w.update()
+            w.destroy()""")
+
+    def test_width_fuse_keeps_the_window_alive(self):
+        said = self.window("""
+            import tkinter as tk, estilo
+            root = tk.Tk(); root.geometry("600x300")
+            label = tk.Frame(root, width=100, height=20, bg="red"); label.pack()
+            turns = [0]
+            def worse(width):  # una pieza mal hecha: cada ajuste cambia otra vez el ancho
+                turns[0] += 1
+                label.configure(width=101 if width == 100 else 100)
+            estilo.on_width(label, worse)
+            beats = [0]
+            def beat(): beats[0] += 1; root.after(20, beat)
+            beat(); root.after(2500, root.destroy); root.mainloop()
+            print(turns[0], beats[0])""")
+        turns, beats = map(int, said.split())
+        self.assertLess(turns, 60)
+        self.assertGreater(beats, 60)
+
+    def test_only_one_way_to_react_to_size(self):
+        for path in g.BASE.glob("*.py"):
+            if path.name not in ("estilo.py", Path(__file__).name):
+                self.assertNotIn("<Configure>", path.read_text(encoding="utf-8"), f"{path.name}: usa estilo.on_width, que tiene fusible")
+
+    def test_memory_is_cleaned_by_the_window(self):
+        said = self.window("""
+            import tkinter as tk, tkinter.font as tkfont
+            root = tk.Tk(); back = ventana.Background(root); main = threading.main_thread(); where = []
+            old = tkfont.Font.__del__
+            tkfont.Font.__del__ = lambda self: (where.append(threading.current_thread() is main), old(self))[1]
+            class Piece: pass
+            def leave():
+                for _ in range(50): p = Piece(); p.me = p; p.font = tkfont.Font(family="Segoe UI")
+                back.start(lambda: [{"a": n} for n in range(30000)] and None, lambda *_: None)
+            for n in range(20): root.after(200 + 50 * n, leave)
+            root.after(4000, root.quit); root.mainloop()
+            print(len(where), all(where))""")
+        count, inside = said.split()
+        self.assertGreater(int(count), 300)
+        self.assertEqual(inside, "True")
+
+    def test_a_freeze_leaves_its_reason(self):
+        self.window("""
+            ventana.PEGADA = 1.2
+            w = ventana.App(); w.background.start = lambda *_: None
+            w.after(100, lambda: ventana.guard(w))
+            def stuck_here(): time.sleep(4)
+            w.after(1500, stuck_here); w.after(6500, w.quit); w.mainloop()
+            text = ventana.freeze_file().read_text(encoding="utf-8")
+            assert "stuck_here" in text and ventana.g.__version__ in text, text
+            w.destroy(); time.sleep(2.5)
+            text = ventana.freeze_file().unlink() or text; time.sleep(2)
+            assert not ventana.freeze_file().exists()  # cerrada no es congelada
+            ventana.freeze_file().write_text(text, encoding="utf-8")
+            again = ventana.App()
+            assert "congeló" in again.said and not ventana.freeze_file().exists()""")
+
+    def test_many_recognized_reels_fit(self):
+        import ventana
+
+        self.assertEqual(ventana.recognized(["A"]), "Reconocí el reel de «A». Ya cuenta con su guion.")
+        self.assertEqual(ventana.recognized(["A", "B"]), "Reconocí los reels de «A» y «B». Ya cuentan con sus guiones.")
+        self.assertEqual(ventana.recognized(list("ABCDEFGH")), "Reconocí los reels de «A», «B» y 6 más. Ya cuentan con sus guiones.")
 
 
 if __name__ == "__main__":

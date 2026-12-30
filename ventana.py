@@ -1,11 +1,14 @@
 """La ventana de Guionlisys: a la izquierda, por dónde moverse; a la derecha, la pantalla elegida."""
 from __future__ import annotations
 
+import gc
+import os
 import queue
 import sys
 import threading
 import time
 import tkinter as tk
+import traceback
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Dict, List
@@ -35,6 +38,8 @@ from ventana_reels import Reels
 from ventana_tiers import Tiers
 
 MENU = (("Crear", (Ideas, Tiers, Scripts)), ("Medir", (Live, Reels, Stats, Forecast)), ("Mejorar", (Strategies, Lessons)), ("", (Settings,)))
+TURNO = .05    # segundos seguidos que se dedican a los resultados de fondo
+PEGADA = 8     # segundos sin responder para darla por congelada
 PANTALLAS: Dict[str, type] = {page.title: page for _name, pages in MENU for page in pages}
 
 
@@ -42,14 +47,28 @@ class Background:
     """Trabajo en otro hilo. Tk solo se puede tocar desde el suyo: los resultados vuelven por una cola."""
 
     def __init__(self, widget: tk.Misc) -> None:
-        self.widget, self.queue = widget, queue.Queue()
+        self.widget, self.queue, self.beat = widget, queue.Queue(), 0
+        gc.disable()  # Python limpia desde el hilo que le toque, y soltar una letra o una imagen vieja fuera del de Tk puede trabar la ventana: se limpia en _tidy
         self._poll()
 
     def _poll(self) -> None:
         self.widget.after(60, self._poll)  # primero: si un resultado da error, los siguientes siguen llegando
+        self.beat += 1
+        self._tidy()
+        until = time.monotonic() + TURNO
         while not self.queue.empty():
             callback, args = self.queue.get()
             callback(*args)
+            if time.monotonic() > until:  # tras días sin abrir llegan muchos de golpe: el resto, después de atender al mouse
+                break
+
+    @staticmethod
+    def _tidy() -> None:
+        """La limpieza de memoria de Python, con sus mismos límites pero siempre en el hilo de la ventana."""
+        for level in (2, 1, 0):
+            if gc.get_count()[level] > gc.get_threshold()[level]:
+                gc.collect(level)
+                break
 
     def send(self, callback: Callable, *args: Any) -> None:
         self.queue.put((callback, args))
@@ -65,7 +84,33 @@ class Background:
         threading.Thread(target=body, daemon=True).start()
 
 
+def freeze_file() -> Path:
+    return g.DATA / "bloqueo.txt"
+
+
+def guard(app: "App") -> None:
+    """Si la ventana se congela, deja escrito en qué línea estaba: sin eso, un cuelgue que pasa a veces no hay quien lo encuentre."""
+    main, seen, still = threading.get_ident(), -1, 0
+
+    def watch() -> None:
+        nonlocal seen, still
+        while not app.closed:
+            time.sleep(PEGADA / 4)  # se cuentan vueltas y no segundos: así un PC suspendido no parece un cuelgue
+            still = still + 1 if app.background.beat == seen else 0
+            seen = app.background.beat
+            if still == 4 and not app.closed:
+                stack = "".join(traceback.format_stack(sys._current_frames().get(main)))
+                try:
+                    freeze_file().write_text(f"Guionlisys {g.__version__} · {datetime.now():%Y-%m-%d %H:%M:%S} · pantalla {app.current}\nAviso: {app.said}\n\n{stack}", encoding="utf-8")
+                except OSError:
+                    pass
+
+    threading.Thread(target=watch, daemon=True).start()
+
+
 class App(ctk.CTk, TkinterDnD.DnDWrapper, Cards):
+    closed = False
+
     def __init__(self) -> None:
         super().__init__(fg_color=C["bg"])
         self.TkdndVersion = TkinterDnD._require(self)
@@ -84,16 +129,26 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper, Cards):
         self.stage.grid(row=0, column=1, sticky="nsew", padx=(18, 8), pady=(14, 0))
         self.stage.grid_columnconfigure(0, weight=1)
         self.stage.grid_rowconfigure(0, weight=1)
-        self.status = ctk.CTkLabel(self, text="", text_color=C["muted"], font=(UI, 12), anchor="w", justify="left", height=34)
-        self.status.grid(row=1, column=1, sticky="ew", padx=(22, 12))
-        self.status.bind("<Configure>", lambda e: self.status.configure(wraplength=max(300, e.width / self._get_window_scaling() - 10)))
+        self.grid_rowconfigure(1, minsize=round(34 * self._get_window_scaling()))
+        foot = tk.Frame(self, bg=C["bg"])
+        foot.grid(row=1, column=1, sticky="ew", padx=(22, 12))
+        self.said = ""
+        self.status = self.text(foot, "", "muted", 12, padx=0)  # su ancho lo manda la ventana, nunca el texto
         self.drop_target_register(DND_FILES)
         self.dnd_bind("<<Drop>>", self._drop)
         last = g.load_option("pantalla", "Ideas")
         self.open(last if last in PANTALLAS and last != "Ajustes" else "Ideas")
         if not g.has_ai():
             self.say("Para empezar, pon una clave en Ajustes.", "warn")
+        if freeze_file().exists():
+            freeze_file().replace(freeze_file().with_name("bloqueo_anterior.txt"))
+            self.say("La vez pasada la ventana se congeló. El motivo quedó guardado en data/bloqueo_anterior.txt.", "warn")
         self.after(1500, self._watch)
+        self.after(3000, lambda: guard(self))  # después de abrir: en un PC lento, arrancar no es un cuelgue
+
+    def destroy(self) -> None:
+        self.closed = True
+        super().destroy()
 
     # -------------------------------------------------------------- pantallas
 
@@ -152,7 +207,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper, Cards):
             self.pages[self.current].refresh()
 
     def say(self, message: str, kind: str = "muted") -> None:
-        self.status.configure(text=message, text_color=C[kind])
+        self.said = message
+        self.status.configure(text=message, fg=C[kind])
 
     def ready(self) -> bool:
         if not g.has_ai():
@@ -268,7 +324,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper, Cards):
             if decided:
                 self.say(decided, "ok")
             elif found:
-                self.say("Reconocí el reel de " + ", ".join(f"«{title}»" for title in found) + ". Ya cuenta con su guion.", "ok")
+                self.say(recognized(found), "ok")
             elif not only_new:
                 self.say(f"Instagram: {len(reels)} reels leídos." if reels else "Tu cuenta no tiene reels todavía.", "ok")
             self.label_reels()
@@ -289,9 +345,33 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper, Cards):
             live.busy()
 
 
+def recognized(titles: List[str]) -> str:
+    """«Reconocí el reel de «A», «B» y 6 más.»: tras varios días sin abrir pueden ser muchos."""
+    names = [f"«{title}»" for title in titles]
+    shown, rest = (names, 0) if len(names) <= 3 else (names[:2], len(names) - 2)
+    said = f"{', '.join(shown)} y {rest} más" if rest else " y ".join(filter(None, (", ".join(shown[:-1]), shown[-1])))
+    return f"Reconocí {'el reel' if len(names) == 1 else 'los reels'} de {said}. Ya {'cuenta con su guion' if len(names) == 1 else 'cuentan con sus guiones'}."
+
+
+def settles(window: App, limit: float = 40) -> None:
+    """Que ninguna pantalla se quede dando vueltas, con avisos de cualquier largo y en varios tamaños. Si una no para, cierra el programa con error."""
+    fuse = threading.Timer(limit, lambda: os._exit(3))
+    fuse.daemon = True
+    fuse.start()
+    for size in ("1040x600", "1500x850"):
+        window.geometry(size)
+        for name in PANTALLAS:
+            window.open(name)
+            for words in (1, 25, 60, 200):
+                window.say("palabra " * words + "\n  y otro renglón" * (words // 25))
+                window.update()
+    fuse.cancel()
+
+
 def self_test() -> int:
     """``--probar``: que al .exe no le falte nada (ventana, gráficas, imágenes, internet). Lo usa GitHub antes de publicarlo."""
     window, failed = App(), []
+    window.background.start = lambda *_: None  # solo se mira la ventana: que no gaste cuota ni lea Instagram
     window.report_callback_exception = lambda *error: failed.append(error)
     for name in PANTALLAS:
         window.open(name)
@@ -300,6 +380,7 @@ def self_test() -> int:
     window.open("Lo aprendido")
     window.update()
     chart.render()
+    settles(window)
     window.destroy()
     if failed or not chart.hits:
         return 1

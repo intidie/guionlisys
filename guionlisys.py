@@ -17,7 +17,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List
 
-__version__ = "2.5.0"
+__version__ = "2.6.1"
 
 #: Lo que viene con el programa (dentro del .exe, PyInstaller lo deja en _MEIPASS).
 BASE = Path(getattr(sys, "_MEIPASS", None) or Path(__file__).resolve().parent)
@@ -364,7 +364,8 @@ def lessons(results: List[Dict[str, Any]], short: bool = False) -> str:
     found = analisis.guide(results)
     if not body:
         return found
-    text = f"## Cómo le fue de verdad a lo que publicó el usuario ({len(rated)} calificados)\n{body}"
+    text = (f"## Cómo le fue de verdad a lo que publicó el usuario ({len(rated)} calificados)\n\nNo busca vistas de cualquiera: busca a la gente que desconfía de "
+            f"todo. Por eso lo que más cuenta es que lo compartan.\n{body}")
     text += ("\nVan del más fuerte al más débil de su lado. Un extraordinario pesa como tres que solo funcionaron. Fíjate en qué "
              "comparten (tipo de tema, de premisa, de gancho) y en qué se diferencian de los que fracasaron. Pon primero las "
              "ideas que se parecen a los extraordinarios y descarta las que se parecen a los que fracasaron. Corrige la parte "

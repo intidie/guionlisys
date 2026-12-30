@@ -15,8 +15,7 @@ import guionista
 import guionlisys as g
 import instagram
 import pruebas
-import tierlist
-from estilo import C, CHECK, FIELD, PRIMARY, QUIET, UI, Page, renew, scale
+from estilo import C, CHECK, FIELD, PRIMARY, QUIET, UI, Page, on_width, renew, scale
 from tabla import Table
 from ventana_cuota import Quota
 
@@ -94,7 +93,7 @@ class Scripts(Page):
             self.text(box, f"Prueba la estrategia «{script['estrategia'][5:]}»", "ok", 12, pady=(2, 0))
         foot = self.row(box, pady=(10, 0))
         self.button(foot, "Abrir en deiLafe", lambda: self.deilafe(script), PRIMARY, 140)
-        for name, value in (("Copiar guion", tierlist.marked(script)), ("Copiar pie", script["pie"]), ("Copiar título", script["titulo"])):
+        for name, value in (("Copiar guion", guionista.for_deilafe(script)), ("Copiar pie", script["pie"]), ("Copiar título", script["titulo"])):
             button = self.button(foot, name, lambda: None, padx=(8, 0))
             button.configure(command=lambda b=button, v=value: self.copy(b, v))
         self.link(foot, "Borrar", lambda: self.remove(script), side="right")
@@ -239,7 +238,7 @@ class Scripts(Page):
 
         line = tkfont.Font(font=area.cget("font")).metrics("linespace")
 
-        def grow(_event: Any = None) -> None:
+        def grow(_width: int) -> None:
             # En píxeles: el alto en renglones no cuenta el aire que se les pone en medio y se comería el último.
             tall = area.count("1.0", "end", "update", "ypixels")
             tall = tall[-1] if isinstance(tall, tuple) else tall
@@ -247,7 +246,7 @@ class Scripts(Page):
             if lines and lines != int(area.cget("height")):
                 area.configure(height=lines)
 
-        area.bind("<Configure>", grow)
+        on_width(area, grow)
         # Sin esto, la rueda del mouse se queda en el texto y la página no baja.
         area.bind("<MouseWheel>", lambda e: (self.detail._mouse_wheel_all(e), "break")[1])
 

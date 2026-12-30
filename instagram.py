@@ -26,8 +26,8 @@ FRESCOS = 3                     # días que un reel se sigue de cerca
 #: métrica de Instagram -> nombre en Resultados. Las dos últimas son nuevas y Meta podría quitarlas.
 METRICAS = {"views": "vistas", "likes": "me_gusta", "comments": "comentarios", "saved": "guardados",
             "shares": "compartidos", "ig_reels_avg_watch_time": "segundos", "reels_skip_rate": "salto"}
-#: Cuánto cuenta cada medida en el puntaje.
-PESOS = {"vistas": 2, "retenidos": 1, "segundos": 1, "pasados": 1}
+#: Cuánto cuenta cada medida en el puntaje. Que lo compartan pesa tanto como las vistas (y también suma en «pasados»): así llega la gente del nicho, que se lo manda a otra igual.
+PESOS = {"vistas": 2, "retenidos": 1, "segundos": 1, "pasados": 1, "compartidos": 2}
 #: Desde cuántas veces lo normal se sacan 2, 3, 4 y 5 puntos. Igual de lejos hacia abajo que hacia arriba.
 ESCALONES = (1 / 1.8, 0.8, 1.25, 1.8)
 DEL_REEL = ("reel", "pie", "tema", "enlace", "fecha", "datos")
@@ -253,6 +253,7 @@ def measures(datos: Dict[str, float]) -> Dict[str, float]:
         found["vistas"] = views
         if "compartidos" in datos and "guardados" in datos:
             found["pasados"] = (datos["compartidos"] + datos["guardados"]) / views
+            found["compartidos"] = datos["compartidos"] / views
         if "segundos" in datos:
             found["segundos"] = datos["segundos"]
         if "salto" in datos:

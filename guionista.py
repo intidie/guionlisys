@@ -50,7 +50,7 @@ OTRA_VOZ = re.compile(r"\b(t[uú]|tus|te|contigo|chavos?|g[uü]ey|wey)\b", re.I)
 CEBO = re.compile(r"(?:comenta|escribe|deja) (?:un )?[\"«“]?s[ií]\b|etiqueta a (?:\d|dos|tres)|dale like|like si", re.I)
 FORMA = """Responde solo con JSON:
 {"ganchos": ["8 ganchos distintos y ciertos, el mejor primero"], "titulo": "...", "guion": "empieza por el primer gancho, palabra por palabra",
- "tono": "Humor, Grosero, Serio o Ultra serio", "enfoque": "uno de: %s", "pie": "..."}""" % ", ".join(analisis.ENFOQUES)
+ "tono": "Humor, Grosero, Serio o Ultra serio", "enfoque": "uno de: %s", "pie": "...", "golpes": ["2 a 4 palabras fuertes del guion, escritas igual"]}""" % ", ".join(analisis.ENFOQUES)
 
 EN_CONTRA = "EN CONTRA:"
 DESMENTIDO = re.compile(r"\b(?:mentiras?|fals[oa]s?|mitos?|puro (?:cuento|humo)|pura (?:carreta|mierda)|(?:en|la) realidad|no es cierto|no sirven?)\b")
@@ -250,6 +250,8 @@ def parse_script(raw: str, tone: str = "", tiers: bool = False) -> Dict[str, Any
               "enfoque": data.get("enfoque") if data.get("enfoque") in analisis.ENFOQUES else "",
               **{k: str(data[k]).strip() for k in ("titulo", "guion", "pie")}, **({"tier": tierlist.parse(data)} if tiers else {})}
     script["guion"] = sign(script["guion"], script["tono"])
+    if not tiers and isinstance(data.get("golpes"), list):
+        script["golpes"] = [" ".join(str(x).split()) for x in data["golpes"] if str(x).strip()][:4]
     if spoken(script["guion"]) < 45 or not script["pie"]:
         raise ValueError("guion incompleto")
     return script
@@ -333,7 +335,7 @@ def write(idea: str, link: str = "", image: str = "", on_step: Callable[[str], N
                 break
             on_step("Corrigiendo…")
             fix = [{"role": "assistant", "content": json.dumps({"ganchos": [best["gancho"], *best["otros_ganchos"]], **{
-                       k: best[k] for k in ("titulo", "guion", "tono", "enfoque", "pie", *(["tier"] if tiers else []))}}, ensure_ascii=False)},
+                       k: best[k] for k in ("titulo", "guion", "tono", "enfoque", "pie", *(k for k in ("tier", "golpes") if k in best))}}, ensure_ascii=False)},
                    {"role": "user", "content": "Corrige esto:\n- " + "\n- ".join(pending) + "\n\nNo lo vuelvas un informe: al cambiar una frase, "
                                                f"mantén la voz. {VOZ[best['tono']]} Lo que ya funciona, déjalo igual. Si algo choca con lo que ya te corrigió el usuario, manda el usuario. Responde con el JSON completo."}]
             fixed = [] if alone else write_drafts(messages + fix, material["todo"], best["tono"], 0.6, tiers)
@@ -530,6 +532,29 @@ def find_deilafe() -> str:
     return ""
 
 
+def for_deilafe(script: Dict[str, Any]) -> str:
+    """El guion con las marcas que lee deiLafe: los puestos de una tier list, o ``[golpe: palabra]`` detrás de cada palabra fuerte."""
+    text = tierlist.marked(script)
+    if script.get("tier") or re.search(r"\[\s*golpe\b", text, re.I):
+        return text
+    last = 0
+    spots = {}
+    for word in script.get("golpes") or []:
+        word = re.sub(r"[\[\]]", "", word).strip(" .,;:!?¡¿…\"«»")
+        if not word or len(word) > 24 or len(word.split()) > 3 or "inti" in cazador.plain(word):
+            continue
+        # Las pistas entre [ ] no se dicen: ahí no cuenta.
+        for m in re.finditer(rf"\[[^\]]*\]|(?<!\w){re.escape(word)}(?!\w)", text, re.I):
+            if text[m.start()] != "[" and all(abs(m.start() - at) > 60 for at in spots):
+                spots[m.start()] = (m.end(), m.group(0))
+                break
+    out = []
+    for _start, (end, word) in sorted(spots.items()):
+        out.append(f"{text[last:end]} [golpe: {word}]")
+        last = end
+    return "".join(out) + text[last:]
+
+
 def open_deilafe(script: Dict[str, Any]) -> None:
     """Abre deiLafe con el guion y el tono puestos."""
     app = find_deilafe()
@@ -538,7 +563,7 @@ def open_deilafe(script: Dict[str, Any]) -> None:
     name = " ".join(re.sub(r"[^\w\s-]", "", script["titulo"]).split())[:60] or "guion"
     path = g.DATA / "deilafe" / f"{name}.txt"
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(tierlist.marked(script), encoding="utf-8")  # deiLafe deja al lado, en «….usado.json», cómo quedó al final
+    path.write_text(for_deilafe(script), encoding="utf-8")  # deiLafe deja al lado, en «….usado.json», cómo quedó al final
     # El .exe trae su propio Tcl/Tk y lo anuncia en estas variables: heredadas, deiLafe usaría el equivocado.
     for name in [n for n in os.environ if n in ("TCL_LIBRARY", "TK_LIBRARY", "TCLLIBPATH") or n.startswith("_PYI")]:
         del os.environ[name]

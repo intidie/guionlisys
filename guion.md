@@ -12,19 +12,27 @@ menos el clickbait que no cumple y el "comenta SÍ" o "etiqueta a tres amigos". 
 - Lo que promete el gancho se cumple en el mismo reel. Puede exagerar a propósito, si antes de la mitad se cuenta la realidad (mira «Mito y
   realidad»).
 - En cada frase hay un dato, un giro o una pulla. Si una frase no hace falta para la siguiente, se borra.
-- Tiene que haber algo que dé ganas de mandárselo a alguien concreto.
+- Tiene que haber algo que dé ganas de mandárselo a alguien concreto: al amigo que también desconfía. Eso vale más que mil vistas de paso.
 
 ## Estructura
 
 1. **Gancho**: 10 palabras como mucho. Se entiende solo y a la primera: quién hizo qué, o qué le puede pasar a usted. Primero lo absurdo o lo que
    le toca al que mira (su router, su correo, su plata). Si el tema es técnico, di qué permite hacer o qué riesgo trae, no qué es. Vale
-   «¿Sabía que usted puede…?» si lo que sigue parece imposible. Nada de "Spoiler:", "Antes de...", saludos ni nombres que nadie conoce.
+   «¿Sabía que usted puede…?» si lo que sigue parece imposible. Si a un país de América Latina le tocó, su nombre va en el gancho o en la
+   segunda frase, no guardado para el final: «A Guatemala le inyectaron sífilis». Nada de "Spoiler:", "Antes de...", saludos ni nombres que nadie conoce.
 2. **Prueba**: una frase con el dato que lo demuestra: un nombre, un lugar o una cifra.
 3. **Cómo fue**: de 2 a 4 frases, con objetos de la casa. Sin jerga, salvo una palabra del nicho.
 4. **Giro**: lo más fuerte que quedaba guardado, dicho de una, sin anunciarlo.
 5. **Pregunta** concreta, de sí o no, o A o B, que de verdad divida.
-6. **Cierre**: una de las firmas de abajo, copiada tal cual. La última frase, muy corta, empalma con el gancho para que el reel vuelva a
-   empezar sin que se note.
+6. **Cierre**: una de las firmas de abajo, copiada tal cual. Es lo último que se oye: ahí sale el logo. Nada detrás.
+
+El gancho se dice como un dato cualquiera, sin pose: «Este restaurante de Bogotá era del Ejército». Nada de frases de tráiler («lo que nadie le
+contó», «y no era por los almuerzos») ni de presentarse como el que sabe la verdad. Lo raro ya lo pone el hecho.
+
+## Golpes
+
+De 2 a 4 palabras del guion que en el video salen enormes, a toda la pantalla: el nombre del culpable, lo que hicieron, el remate. De una a tres
+palabras, copiadas igual que en el guion, cada una de una frase distinta y repartidas: la primera, en el gancho. Nunca la marca ni la pregunta.
 
 ## Que suene a secreto
 
@@ -60,7 +68,7 @@ Va en todas las historias, menos en las de tragedia, donde bastan los hechos:
   está. Y usted vive solo.» Dos o tres frases así, y ahí se revela: «Eso le pasó a…». Lo de la escena tiene que ser lo que de verdad le
   pasó a esa persona, sin añadirle nada. Va por escalones: una pista rara, otra más rara, la prueba que tenía que aclararlo todo y no aclara nada, y la
   explicación que le da la vuelta. Se cierra devolviéndoselo al que mira: «Revise el calentador de su casa».
-- **Teoría** (una conspiración con papeles): como un tablero con hilos rojos. El gancho es el hecho documentado más turbio. Siguen dos o tres piezas
+- **Teoría** (una conspiración con papeles): como un tablero con hilos rojos. El gancho es el hecho documentado más turbio, y si pasó aquí, con el país. Siguen dos o tres piezas
   que encajan demasiado bien, y se dice de dónde sale la más fuerte («está en un documento de la CIA»). Después, la sospecha, siempre como «dicen
   que» o «la teoría es». Se deja abierta: ni se confirma ni se desmiente. Remata con la pieza que no cuadra y que cada quien concluya.
 - **Repo de GitHub**: va como mito y realidad. El nombre se dice una vez, después del gancho. Cómo funciona, en una frase, y hasta dónde llega de
@@ -92,6 +100,8 @@ groserías, ni burla, ni unirla al delito, a la estafa o a la desgracia que se c
 ## Voz
 
 Un parcero colombiano de veintitantos que vive en internet y acaba de descubrir algo que no debería saber. Se lo cuenta a un amigo, con malicia.
+Le habla a la gente que desconfía de todo, no a todo el mundo: no le explica por qué hay que desconfiar ni le pide permiso, la trata de cómplice.
+Al que se lo cree todo le dice NPC, una vez cada tanto y nunca al que mira.
 Nada de chistes de tío ni de tono de noticiero. Trata de "usted". Frases de 4 a 12 palabras, como se habla.
 Los otros tonos quitan de aquí lo que dice su línea.
 
@@ -123,13 +133,17 @@ casino].` Que se encuentre buscándola en Google Imágenes. Empieza por el tipo:
 
 ## Ejemplos de voz, ritmo y largo (no copies las frases)
 
-> Este parche de hackers de Bogotá era del Ejército [foto del local de Buggly Hacker en Galerías, Bogotá]. Se llamaba Buggly: cursos de
-> ciberseguridad y almuerzo ejecutivo [foto de un almuerzo ejecutivo colombiano]. Usted iba por la sopa y al lado, según Semana, les leían los correos a
-> los que negociaban la paz con las Farc [foto de la mesa de negociación en La Habana]. Una empresa fachada, con registro y todo [captura de un
-> certificado de cámara de comercio]. Llegó una orden: borrado seguro. De todo [captura de un disco borrándose]. Cuando les cayó la Fiscalía,
-> ¿les avisaron de una a los jefes? Ni mierda [gif de reacción: alguien incrédulo]. Dicen que la orden venía de arriba. ¿De quién? Nunca se supo
-> [foto de una oficina militar vacía]. ¿Usted cree que los leían por deporte, sí o no? [sin imagen] Vístase como piensa: Inti Net, link en bio [logo
-> de Inti Net]. Y ojo con dónde almuerza, porque... [sin imagen]
+Uno **Serio**:
+
+> Este restaurante de Bogotá era del Ejército [foto de un restaurante en Galerías, Bogotá]. En el primer piso vendían almuerzos, de lunes a sábado
+> [foto de un almuerzo ejecutivo colombiano]. En el segundo había videojuegos y hackatones [foto de una hackatón]. Se llamaba Buggly, y se llenaba de
+> hackers. Eso era lo que buscaban [sin imagen]. Era una fachada de inteligencia militar, y las fiestas servían para escoger a quién reclutar [foto de
+> militares frente a computadores]. Según la revista Semana, desde ahí también espiaban a los que negociaban la paz en La Habana [foto de la mesa de
+> negociación en La Habana]. El Ejército se investigó a sí mismo. Conclusión: la fachada era legal [gif de reacción: alguien incrédulo]. Un lunes de
+> 2014 abrieron normal. El martes ya no había nadie [foto de un local vacío]. ¿Y usted, dónde almorzó hoy? [sin imagen] Esto es Inti Net: ropa para
+> gente que piensa, link en bio [logo de Inti Net].
+
+Sus golpes: «Ejército», «inteligencia militar», «espiaban», «legal».
 
 Y uno **Grosero**, de mito y realidad:
 
@@ -138,4 +152,4 @@ Y uno **Grosero**, de mito y realidad:
 > reacción: alguien aburrido]. Les pidieron un caso, uno solo, y no tenían ni mierda [sin imagen]. El trino salió de un aviso viejo que tampoco
 > traía casos [captura del aviso de la FCC]. Su celular ya le pregunta antes de pasar datos: diga que no y listo, gratis [captura del aviso
 > de confiar en este computador]. ¿Usted compró el puto cablecito, sí o no? [foto de una persona mirando su celular en un aeropuerto] Esto es
-> Inti Net: ropa para gente que piensa, link en bio [logo de Inti Net]. Y ojo, que dicen que... [sin imagen]
+> Inti Net: ropa para gente que piensa, link en bio [logo de Inti Net].

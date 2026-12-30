@@ -55,6 +55,8 @@ cinco, de D a S. En **Guiones** sale con su tablero. De las personas se critica 
 Al abrirlo en deiLafe (o con **Copiar guion**) lleva una marca al terminar cada caso, como `[tier: D nombre]`. Ahí el video saca el tablero dos segundos y la imagen
 de ese caso cae en su puesto.
 
+Los demás guiones llevan `[golpe: palabra]` detrás de dos a cuatro palabras fuertes: ahí deiLafe las pone enormes, a toda la pantalla.
+
 **Generar más temas** suma otros a la lista, sin quitar los que ya están. **☆ Premiar** sube un tema y hace que los próximos se le parezcan; **Eliminar** lo quita y hace que
 la IA evite ese estilo (justo después sale **Deshacer eliminar**). También cuentan los temas con los que ya hiciste guion.
 
@@ -152,10 +154,12 @@ En **Guiones**, arriba a la izquierda, cada IA tiene una barra con lo que le que
 
 ## De dónde salen los temas
 
-**Búscame temas** busca en once vetas. Elige una o déjalo en **De todo un poco**, que siempre trae Teorías y Privacidad si encuentra algo bueno. Lo que ya contó
-todo el mundo se descarta, y en todas se busca el hilo: quién sabía, quién ganó y qué se borró. Solo una de cada tres
-historias puede ser de Estados Unidos o del Reino Unido.
+**Búscame temas** busca en doce vetas. Elige una o déjalo en **De todo un poco**: la mitad de las historias son de Colombia si hay con qué, y siempre trae Teorías y Privacidad si encuentra algo bueno. Lo que ya contó
+todo el mundo se descarta, y en todas se busca el hilo: quién sabía, quién ganó y qué se borró. Los secretos de poder tienen que
+haberle pasado a América Latina o poder pasarle al que mira, y solo una de cada tres historias puede ser de Estados Unidos o del Reino Unido.
 
+- **Colombia**: secretos de acá escondidos a plena vista, como el restaurante de Bogotá que era una fachada del Ejército. De Vorágine, Cuestión Pública, Verdad Abierta,
+  070, CasaMacondo, La Silla Vacía, La Liga Contra el Silencio, Wikipedia y la web.
 - **Teorías**: conspiraciones con papeles: empresas de fachada, contratos secretos, archivos borrados. De The Black Vault (documentos desclasificados), Declassified UK,
   IntelNews, SpyTalk, All-Source Intelligence, Zero Day, Wikipedia y la web. La ficha separa lo documentado de la teoría, y el guion la cuenta como
   teoría, sin decir si es verdad o mentira. Si la investigación encuentra algo en contra, te lo avisa a ti.
@@ -198,8 +202,8 @@ En **Reels** está cada uno con un puntaje del 1 al 5. Hay dos formas de llenarl
 - **Con Instagram conectado**, solo. Lee tus últimos 60 reels al abrir el programa (los nuevos, cada 15 minutos) o cuando pulses el botón.
 - **A mano**: aparece cada idea a la que le copies el prompt, y puedes añadir reels que ya tenías.
 
-El puntaje automático dice cuántas veces lo normal rindió el reel, comparado con la mediana de los tuyos: vistas (pesan el
-doble), gente que pasa de los 3 primeros segundos, segundos vistos y porcentaje de compartidos y guardados.
+El puntaje automático dice cuántas veces lo normal rindió el reel, comparado con la mediana de los tuyos: vistas y cuánto lo comparten
+(pesan el doble: compartido es como llega la gente de tu nicho), gente que pasa de los 3 primeros segundos, segundos vistos y porcentaje de compartidos y guardados.
 
 | Rindió | Puntaje |
 |---|---|

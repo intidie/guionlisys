@@ -1,6 +1,7 @@
 """Colores, botones y las piezas con las que se arma cada pantalla."""
 from __future__ import annotations
 
+import time
 import tkinter as tk
 from contextlib import contextmanager, nullcontext
 from typing import Any, Callable, Dict, Iterator, List
@@ -28,6 +29,42 @@ MENU = {"fg_color": C["raised"], "button_color": C["raised"], "button_hover_colo
 def scale(widget: tk.Misc) -> float:
     """Lo que Windows agranda las cosas en ese monitor. ctk lo aplica solo; a lo que se hace con tk hay que ponérselo."""
     return ctk.ScalingTracker.get_widget_scaling(widget)
+
+
+SEGUIDOS, RATO = 12, .5   # ajustes al ancho que se hacen al momento, y en cuántos segundos: con más, la cosa da vueltas o se arrastra el borde
+CALMA = 200               # milisegundos hasta el siguiente ajuste cuando se pasa de ahí
+
+
+def on_width(widget: tk.Misc, action: Callable[[int], Any]) -> None:
+    """Hace algo cuando cambia el ancho de una pieza. Es la única forma permitida de reaccionar a un cambio de tamaño.
+
+    Si lo que se hace vuelve a cambiar el ancho, Tk repite sin parar y la ventana se congela: pasó con un aviso largo abajo.
+    Aquí hay un fusible: tras unos cuantos ajustes seguidos, los demás esperan, y entre uno y otro la ventana sigue viva.
+    """
+    recent: List[float] = []
+    done, job = 0, ""
+
+    def run() -> None:
+        nonlocal done, job
+        job = ""
+        width = widget.winfo_width()
+        if width != done:
+            done = width
+            recent.append(time.monotonic())
+            action(width)
+
+    def changed(_event: Any) -> None:
+        nonlocal job
+        if job or widget.winfo_width() == done:
+            return
+        while recent and time.monotonic() - recent[0] > RATO:
+            recent.pop(0)
+        if len(recent) < SEGUIDOS:
+            run()
+        else:
+            job = widget.after(CALMA, lambda: widget.winfo_exists() and run())
+
+    widget.bind("<Configure>", changed, add="+")
 
 
 def back(widget: Any) -> str:
@@ -87,7 +124,7 @@ class Cards:
         label.pack(**{**pack, "padx": pixels(pack["padx"], by), "pady": pixels(pack["pady"], by)})
         if "fill" in pack:
             label.configure(width=1)  # el ancho lo manda dónde está: si lo pidiera el texto, al partirse volvería a mover todo
-            label.bind("<Configure>", lambda e: label.configure(wraplength=e.width))
+            on_width(label, lambda width: label.configure(wraplength=width))
         return label
 
     def link(self, parent: Any, message: str, command: Callable[[], Any], color: str = "muted", size: int = 12, **pack: Any) -> tk.Label:

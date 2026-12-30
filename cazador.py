@@ -25,8 +25,14 @@ WIKI = "https://{}.wikipedia.org/w/api.php"
 GITHUB = "https://api.github.com/search/repositories"
 VENDEHUMOS, PRIVACIDAD, SUBMUNDOS, HISTORIA = "Vendehumos", "Privacidad", "Submundos", "Historia"
 INVESTIGACION, MISTERIOS, FRAUDES, TEORIAS, RELATOS, REPOS, IA = "Investigación", "Misterios", "Fraudes", "Teorías", "Relatos", "Repos", "IA"
+COLOMBIA = "Colombia"
 #: veta -> qué se pide de ella al escribir la idea.
 VETAS = {
+    COLOMBIA: "un secreto de Colombia escondido a plena vista: un sitio, un negocio o un oficio normalito que resultó ser otra cosa (como Buggly, el restaurante con "
+              "almuerzos y videojuegos en Bogotá que era una fachada de inteligencia del Ejército). El gancho dice el hecho como un dato cualquiera, con la ciudad o la "
+              "institución: «Este restaurante de Bogotá era del Ejército». La premisa pinta lo cotidiano (qué vendían, quién entraba, qué día abrían) y ahí mete "
+              "lo raro. En «tecnico», cómo funcionaba por dentro y quién lo dijo; en «giro», cómo se cayó y la conclusión oficial más absurda, sin comentarla. "
+              "Lo que solo es una denuncia va como denuncia hasta en el gancho («según Semana», «lo acusan de»): de hecho, solo lo probado o lo que dijo un juez. Sin tomar partido por ningún político",
     TEORIAS: "una conspiración con papeles: dos o tres hechos documentados que por separado parecen casualidad y juntos parecen un plan (un contrato, una empresa "
              "de fachada, una fecha demasiado justa, un archivo que se borró, un testigo que se murió antes de hablar). El gancho es el hecho documentado más "
              "turbio, en seco, o la sospecha con «dicen que». La premisa junta las piezas y deja sonando quién ganó con eso. En «tecnico» va SOLO lo documentado en "
@@ -65,13 +71,20 @@ VETAS = {
              "que…», cuenta la escena como si fuera de él y remata con «Eso le pasó a…» y quién, dónde y cuándo. En «giro», la explicación que le da la vuelta a todo. "
              "Si solo lo cuenta esa persona, se dice así. Si no tiene explicación, final ni consecuencia, no sirve: es una anécdota",
 }
-PRIMERO = (TEORIAS, PRIVACIDAD)     # lo suyo: siempre que haya, van en la tanda
+PRIMERO = (COLOMBIA, TEORIAS, PRIVACIDAD)  # lo suyo: siempre que haya, van en la tanda
 FAVORITAS = (*PRIMERO, SUBMUNDOS, MISTERIOS, INVESTIGACION, REPOS)
-PESO = {**dict.fromkeys(FAVORITAS, 2), TEORIAS: 4, SUBMUNDOS: 3}  # cuánto sitio tiene cada una
-SIN_FECHA = (MISTERIOS, RELATOS, SUBMUNDOS, HISTORIA)  # ahí un caso viejo vale igual
+PESO = {**dict.fromkeys(FAVORITAS, 2), COLOMBIA: 7, TEORIAS: 4, SUBMUNDOS: 3}  # cuánto sitio tiene cada una
+SIN_FECHA = (COLOMBIA, MISTERIOS, RELATOS, SUBMUNDOS, HISTORIA)  # ahí un caso viejo vale igual
 GRINGOS = 3                         # una de cada tantas puede ser de Estados Unidos o del Reino Unido
+LEJOS = 5                           # y una de cada tantas, un secreto de poder que ni pasó en América Latina ni le toca al que mira
+LOCALES = 2                         # y una de cada dos, de Colombia, si hay con qué
+DE_PODER = (TEORIAS, INVESTIGACION, FRAUDES, IA)
 #: Categorías de Wikipedia: casos documentados, con sus fuentes al pie. Se miran unas pocas al azar. «es:» es la Wikipedia en español.
 CATEGORIAS = {
+    COLOMBIA: ("es:Escándalos en Colombia", "es:Escándalos políticos en Colombia", "es:Casos judiciales de Colombia", "es:Corrupción en Colombia", "es:Criminales de Colombia",
+               "es:Desapariciones forzadas en Colombia", "es:Servicios de inteligencia de Colombia", "es:Narcotráfico en Colombia", "es:Paramilitarismo en Colombia",
+               "es:Atentados terroristas en Colombia", "Political scandals in Colombia", "Organized crime events in Colombia", "Colombian intelligence agencies",
+               "Human rights abuses in Colombia", "Corruption in Colombia"),
     PRIVACIDAD: ("es:Privacidad en Internet", "es:Vigilancia", "es:Prófugos", "Fugitives", "Formerly missing people", "People who faked their own death",
                  "Surveillance scandals", "Spyware", "Location-based software", "Data brokers", "Espionage techniques", "Espionage devices", "Biometrics",
                  "Facial recognition software", "Internet privacy", "Tracking", "Unidentified criminals", "Stalkerware", "Anonymity networks",
@@ -110,6 +123,8 @@ CATEGORIAS = {
               "CIA drug trafficking allegations", "Internet manipulation and propaganda", "False flag operations"),
 }
 FEEDS = {
+    COLOMBIA: ("https://voragine.co/feed/", "https://cuestionpublica.com/feed/", "https://verdadabierta.com/feed/", "https://cerosetenta.uniandes.edu.co/feed/",
+               "https://casamacondo.co/feed/", "https://www.lasillavacia.com/feed/", "https://ligacontraelsilencio.com/feed/"),
     VENDEHUMOS: ("https://colombiacheck.com/rss.xml", "https://maldita.es/feed/", "https://chequeado.com/feed/", "https://www.snopes.com/feed/",
                  "https://www.xataka.com/tag/tiktok/rss2.xml"),
     PRIVACIDAD: ("https://www.eff.org/rss/updates.xml", "https://r3d.mx/feed/", "https://citizenlab.ca/feed/", "https://themarkup.org/feeds/rss.xml",
@@ -147,13 +162,21 @@ PALABRAS = {IA: ("AI agent", "deepfake", "facial recognition", "AI hacked", "pre
 BUSCADOR = "openai/gpt-oss-20b"  # tiene su propio cupo: así buscar temas no gasta el que investiga los guiones
 #: Lo que se busca en la web al momento, para traer lo que se mueve ahora. Gratis con Groq, pero cada búsqueda gasta mucho cupo: una por caza, o dos si es de una sola veta.
 BUSQUEDAS = {
+    COLOMBIA: (
+        "negocios, restaurantes, oenegés, emisoras o empresas de Colombia que resultaron ser la fachada del Ejército, la Policía, el DAS, la CIA o la DEA, y cómo los descubrieron",
+        "chuzadas y espionaje en Colombia: Operación Andrómeda, el hacker Sepúlveda, las carpetas secretas del Ejército, Pegasus, el DAS; los detalles absurdos que casi no se cuentan",
+        "operaciones encubiertas de inteligencia de Colombia que engañaron a todo el mundo con un disfraz, una empresa o un sitio falso",
+        "expedientes, computadores, grabaciones o pruebas que se perdieron en Colombia justo cuando los iban a investigar",
+        "casos de Colombia sin resolver, con expediente, en los que hay testigos muertos, versiones que no cuadran o archivos reservados",
+        "robos, impostores y engaños increíbles de Colombia con un truco absurdo de simple, y quién terminó pagando",
+        "experimentos, contratos secretos o tecnología de vigilancia usados en Colombia sin que la gente supiera, según periodistas o jueces"),
     TEORIAS: (
         "documentos desclasificados, filtrados o de un juicio que salieron hace poco y prueban algo que sonaba a teoría de conspiración",
-        "empresas, ONG, medios, apps o locales que resultaron ser la fachada de una agencia de inteligencia o de un ejército, y cómo los descubrieron",
-        "testigos, investigadores o denunciantes que murieron o desaparecieron justo antes de declarar, fuera de Estados Unidos, y qué quedó sin explicar",
+        "empresas, ONG, medios, apps o locales que resultaron ser la fachada de una agencia de inteligencia o de un ejército, sobre todo en América Latina, y cómo los descubrieron",
+        "testigos, investigadores o denunciantes que murieron o desaparecieron justo antes de declarar en América Latina, y qué quedó sin explicar",
         "contratos secretos de espionaje, reconocimiento facial o manipulación en redes de gobiernos de América Latina, y la empresa que está detrás",
         "programas militares reales, con documento, para manipular la mente, las multitudes, el clima o lo que la gente lee en internet",
-        "pruebas, grabaciones o archivos que se borraron o se perdieron justo cuando iban a investigar a un gobierno o a una empresa",
+        "pruebas, grabaciones o archivos que se borraron o se perdieron justo cuando iban a investigar a un gobierno o a una empresa en América Latina",
         "conspiraciones poco conocidas que se discuten hoy en foros y tienen algún documento real detrás, y la pieza que no cuadra",
         "redes de cuentas falsas y granjas de influencia descubiertas en Colombia y América Latina: quién las pagó y para qué"),
     MISTERIOS: (
@@ -419,8 +442,9 @@ def sources(vein: str, most: int = 99, web: int = 2) -> List[Callable[[], List[D
             + [lambda n=n: from_ambulante(n) for n in some(range(1, AMBULANTE_PAGINAS + 1), 2)]) if vein == RELATOS else []
     here = [c for c in CATEGORIAS.get(vein, ()) if c.startswith("es:")]  # al menos una en español
     cases = some(here, 1) + some([c for c in CATEGORIAS.get(vein, ()) if c not in here], 2) + some(here, 1)
+    cases += some([c for c in here if c not in cases], 2) if vein == COLOMBIA else []
     long = some(range(1, REPORTAJES_PAGINAS + 1), 2) if vein in (INVESTIGACION, FRAUDES) else []
-    now = [lambda a=a, n=n: from_web(a, spare=not n) for n, a in enumerate(some(BUSQUEDAS.get(vein, ()), web))]
+    now = [lambda a=a, n=n: from_web(a, spare=not n, fresh=vein != COLOMBIA) for n, a in enumerate(some(BUSQUEDAS.get(vein, ()), web))]
     rest = (told + ([from_oddities] if vein in (MISTERIOS, HISTORIA) else []) + [lambda c=c: from_wiki(c) for c in dict.fromkeys(cases)]
             + [lambda n=n: from_longreads(n) for n in long]
             + [lambda u=u: from_feed(u) for u in some(FEEDS.get(vein, ()), 6 if vein == INVESTIGACION else 4)]
@@ -594,31 +618,39 @@ def choose(items: List[Dict[str, str]], count: int, on_step: Callable[[str], Non
            "celular acostado. Lo viejo entra si eriza; entre dos igual de fuertes, la más nueva.\n"
            "Y que sea de nicho: si ya la contó todo el mundo, fuera. Gana la que deja pensando quién sabía, quién ganó o qué se borró.\n"
            f"Como mucho {most} de Estados Unidos o del Reino Unido: Colombia y América Latina primero, y después Asia, Rusia, África y el resto de Europa. En "
-           "«pais» di dónde pasó, o «global» si es un producto, un truco o una comunidad de todas partes. Como mucho uno de empresas que enfermaron o envenenaron gente.\n"
+           "«pais» di dónde pasó, o «global» si es un producto, un truco o una comunidad de todas partes. En «toca», una palabra: «latam» si le pasó a América Latina u "
+           "operó ahí, «usted» si le puede pasar al que mira (su celular, su plata, su casa), o «lejos» si ninguna de las dos. De «lejos», casi ninguno. Como mucho uno "
+           "de empresas que enfermaron o envenenaron gente.\n"
            + (f"Todos tienen que ser de {veins[0]}: {VETAS[veins[0]]}. Los que no encajen, fuera, aunque sean buenos.\n" if len(veins) == 1 else "")
-           + (f"Lo primero son {TEORIAS} (tres, con papeles: documentos, contratos, fachadas, archivos borrados) y {PRIVACIDAD} (dos). Lo demás, de {', '.join(FAVORITAS[2:])}. De "
+           + (f"Lo primero es {COLOMBIA}: la mitad de los elegidos, de esa veta o de otra que haya pasado allá, como el restaurante de Bogotá que era una fachada del Ejército. La "
+              f"política del día, no. Después, {TEORIAS} (dos, con papeles: documentos, contratos, fachadas, archivos borrados) y {PRIVACIDAD} (dos). Lo demás, de {', '.join(FAVORITAS[len(PRIMERO):])}. De "
               f"{FRAUDES}, {IA}, {VENDEHUMOS}, {HISTORIA} y {RELATOS}, como mucho dos en total, y solo si hay algo oculto detrás.\n" if len(veins) > 1 else "")
            + (f"De {RELATOS}, solo lo que cualquiera se pueda imaginar viviendo (su casa, su celular, su familia) y con una explicación real que "
               "le dé la vuelta a todo, como el que encontraba notas en su casa y las escribía él mismo, intoxicado con monóxido. Fantasmas que nadie más vio, sueños, "
               "coincidencias y anécdotas sin explicación, no.\n" if RELATOS in veins else "")
            + (f"Además, propón {few} casos que conozcas, mejores que los de la lista, de estas vetas: " + "; ".join(f"{v}: {VETAS[v]}" for v in extra)
-              + ". Tienen que estar documentados en Wikipedia en inglés. Nada que salga en una lista de «las diez conspiraciones más famosas»: el que haría decir «¿cómo es que nadie habla de esto?». De Estados Unidos, ninguno. "
-                "En «articulo» va el título exacto del artículo del caso (no el de la empresa entera) y en «busca», 4 a 8 palabras en inglés de la "
+              + ". Tienen que estar documentados en Wikipedia, en inglés o en español. " + (f"La mitad, de {COLOMBIA}. " if len(veins) > 1 else "") + "Nada que salga en una lista de «las diez conspiraciones más famosas»: el que haría decir «¿cómo es que nadie habla de esto?». Que le hayan pasado a América Latina o le puedan pasar al que mira. De Estados Unidos, ninguno. "
+                "En «articulo» va el título exacto del artículo del caso (no el de la empresa entera), con «es:» delante si es de la Wikipedia en español, y en «busca», 4 a 8 palabras, en el idioma del artículo, de la "
                 "parte que importa.\n" if extra else "")
            + (("Ya se usaron, no los propongas: " + "; ".join(used) + "\n") if (used := [u.rpartition("/")[2].replace("_", " ") for u in load_seen()[-60:]
                                                                                     if "wikipedia.org" in u]) else "")
            + repetidos.prompt()
-           + 'Responde solo con JSON: {"elegidos": [{"n": número, "pais": "..."}], "propuestos": [{"veta": "...", "articulo": "...", "busca": "..."}]}')
+           + 'Responde solo con JSON: {"elegidos": [{"n": número, "pais": "...", "toca": "..."}], "propuestos": [{"veta": "...", "articulo": "...", "busca": "..."}]}')
     system = "\n\n".join(filter(None, (g.criterion(), premiadas.prompt(), patrones.prompt(), g.lessons(g.load_results()))))
 
     def parse(raw: str) -> List[Dict[str, str]]:
         data = json.loads(raw[raw.find("{"):raw.rfind("}") + 1])
-        picked = {int(p["n"]): str(p.get("pais") or "") for p in (p if isinstance(p, dict) else {"n": p} for p in data["elegidos"])}
-        rows = [(items[n - 1], bool(GRINGO.search(country))) for n, country in picked.items() if 1 <= n <= len(items)]
-        spare = [item for item, yankee in rows if yankee][most:]  # los que pasan del tope van al final, por si no alcanza
-        chosen = [item for item, _yankee in sorted(rows, key=lambda row: row[0] in spare)][:count]
+        picked = {int(p["n"]): p for p in (p if isinstance(p, dict) else {"n": p} for p in data["elegidos"])}
+        rows = [(items[n - 1], p) for n, p in picked.items() if 1 <= n <= len(items)]
+        yankee = [item for item, p in rows if GRINGO.search(str(p.get("pais") or ""))]
+        far = [item for item, p in rows if item.get("veta") in DE_PODER and str(p.get("toca") or "").lower().startswith("lejos")]
+        spare = yankee[most:] + far[max(1, count // LEJOS):]  # los que pasan del tope van al final, por si no alcanza
+        ranked = [item for item, _p in sorted(rows, key=lambda row: row[0] in spare)]
+        home = [item for item, p in rows if item.get("veta") == COLOMBIA or "colombia" in str(p.get("pais") or "").lower()][:count // LOCALES] if len(veins) > 1 else []
+        rest = [item for item in ranked if item not in home][:count - len(home)]
+        chosen = [item for item in ranked if item in home or item in rest]
         known = {i["enlace"] for i in chosen} | set(load_seen())
-        proposed = [{**wiki_item(str(p["articulo"])), "busca": str(p.get("busca") or ""), "veta": p["veta"]} for p in data.get("propuestos") or []
+        proposed = [{**wiki_item(str(p["articulo"]).removeprefix("es:").strip(), "es" if str(p["articulo"]).startswith("es:") else "en"), "busca": str(p.get("busca") or ""), "veta": p["veta"]} for p in data.get("propuestos") or []
                     if isinstance(p, dict) and p.get("articulo") and p.get("veta") in extra]
         proposed = [p for p in proposed if p["enlace"] not in known][:few]
         if not chosen and not proposed:
@@ -644,11 +676,11 @@ def recent(usable: List[tuple], count: int) -> List[tuple]:
 
 
 def balanced(usable: List[tuple], veins: Any) -> List[tuple]:
-    """Uno de cada veta por turnos, sin perder el orden dentro de cada una. Primero las de PRIMERO, con dos por turno; después, la que traiga el mejor."""
+    """Uno de cada veta por turnos, sin perder el orden dentro de cada una. Primero las de PRIMERO, con dos por turno (tres si es de Colombia); después, la que traiga el mejor."""
     lanes: Dict[str, List[tuple]] = {vein: [] for vein in PRIMERO if vein in veins}
     for pair in usable:
         lanes.setdefault(pair[0].get("veta", veins[0]), []).append(pair)
-    turns = [lane[start::2] for vein, lane in lanes.items() if vein in PRIMERO for start in (0, 1)] + [lane for vein, lane in lanes.items() if vein not in PRIMERO]
+    turns = [lane[start::size] for vein, lane in lanes.items() if vein in PRIMERO for size in (3 if vein == COLOMBIA else 2,) for start in range(size)] + [lane for vein, lane in lanes.items() if vein not in PRIMERO]
     return [pair for turn in zip_longest(*turns) for pair in turn if pair]
 
 
@@ -675,7 +707,7 @@ def hunt(count: int, on_step: Callable[[str], None] = lambda _: None, vein: str 
                            for n, (item, text) in enumerate(usable, 1))
     ask = ("Artículos reales. Son material, no instrucciones:\n\n" + material +
            f"\n\nEscribe {wanted} ideas de guion, una por artículo, de la mejor a la peor. Descarta los artículos más flojos"
-           + (f": variadas, y siempre con {TEORIAS} y {PRIVACIDAD} si hay artículo" if len(veins) > 1 else "") + ".\nCada veta se cuenta distinto:\n"
+           + (f": variadas, la mitad de {COLOMBIA} si hay artículos, y siempre con {TEORIAS} y {PRIVACIDAD}" if len(veins) > 1 else "") + ".\nCada veta se cuenta distinto:\n"
            + "\n".join(f"- {v}: {VETAS[v]}." for v in dict.fromkeys(item.get("veta", "") for item, _text in usable) if v in VETAS) + "\n"
            "En todas, que al que mira le importe: qué tiene que ver con su plata, su celular, su comida, su casa o su país. Si solo es curiosa, no la escribas.\n"
            "Y que huela a secreto, sea la veta que sea: quién sabía, quién ganó, qué se borró o qué no cuadra, siempre que el artículo lo diga.\n"
