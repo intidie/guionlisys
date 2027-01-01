@@ -1815,7 +1815,7 @@ class Tests(unittest.TestCase):
             beat(); root.after(2500, root.destroy); root.mainloop()
             print(turns[0], beats[0])""")
         turns, beats = map(int, said.split())
-        self.assertLess(turns, 60)
+        self.assertLess(turns, 80)  # el fusible deja 12 cada medio segundo: en 2,5 s, unos 60; sin él serían miles
         self.assertGreater(beats, 60)
 
     def test_only_one_way_to_react_to_size(self):
