@@ -28,16 +28,18 @@ import oido
 import patrones
 import pronostico
 import pruebas
+import tienda
 from estilo import C, QUIET, UI, Cards, Page
 from ventana_ajustes import Settings
 from ventana_estrategias import Strategies
 from ventana_guiones import Lessons, Scripts
+from ventana_camara import Camera
 from ventana_ideas import Ideas
 from ventana_medir import Forecast, Live, Stats
 from ventana_reels import Reels
 from ventana_tiers import Tiers
 
-MENU = (("Crear", (Ideas, Tiers, Scripts)), ("Medir", (Live, Reels, Stats, Forecast)), ("Mejorar", (Strategies, Lessons)), ("", (Settings,)))
+MENU = (("Crear", (Ideas, Tiers, Camera, Scripts)), ("Medir", (Live, Reels, Stats, Forecast)), ("Mejorar", (Strategies, Lessons)), ("", (Settings,)))
 TURNO = .05    # segundos seguidos que se dedican a los resultados de fondo
 PEGADA = 8     # segundos sin responder para darla por congelada
 PANTALLAS: Dict[str, type] = {page.title: page for _name, pages in MENU for page in pages}
@@ -331,8 +333,10 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper, Cards):
             self.study()
 
         def read() -> List[Dict[str, Any]]:
-            reels = pruebas.refresh(token, instagram.fetch(token, days=instagram.FRESCOS if only_new else 0))
+            known = None if only_new else {r["reel"] for r in g.load_results() if r["reel"]}
+            reels = pruebas.refresh(token, instagram.fetch(token, days=instagram.FRESCOS if only_new else 0, known=known))
             horas.remember(token, reels)
+            tienda.remember(token)
             oido.listen(reels)
             return reels
 

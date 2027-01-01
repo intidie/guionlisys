@@ -24,7 +24,9 @@ VECES = 1000       # remuestreos para los márgenes
 
 
 def mature(results: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    return [r for r in results if r["reel"] and not r["oculto"] and not instagram.recent(r) and r["datos"].get("vistas")]
+    """Los reels de los que se puede sacar una conclusión: ya reposaron y salieron cuando la cuenta tenía público."""
+    since = instagram.began(results)
+    return [r for r in results if r["reel"] and not r["oculto"] and not instagram.recent(r) and r["datos"].get("vistas") and r["fecha"] >= since]
 
 
 # ---------------------------------------------------------------- etiquetas

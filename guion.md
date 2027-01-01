@@ -1,8 +1,7 @@
 # Cómo se escribe un guion
 
-Reel de 22 a 30 segundos: entre 75 y 105 palabras habladas, contando la firma. La gente ve unos 12 segundos: en los primeros 10 ya tiene que
-estar lo mejor. Una sola historia. Para acortar se quitan fechas, cargos, entidades y contexto; nunca la prueba ni el giro. Lo que va entre
-[ ] no se habla ni se cuenta.
+El largo lo dice el pedido. Sea cual sea, en los primeros 10 segundos ya tiene que estar algo increíble: ahí se decide todo. Una sola historia.
+Lo que va entre [ ] no se habla ni se cuenta.
 
 ## Lo que premia Instagram
 
@@ -21,7 +20,8 @@ menos el clickbait que no cumple y el "comenta SÍ" o "etiqueta a tres amigos". 
    «¿Sabía que usted puede…?» si lo que sigue parece imposible. Si a un país de América Latina le tocó, su nombre va en el gancho o en la
    segunda frase, no guardado para el final: «A Guatemala le inyectaron sífilis». Nada de "Spoiler:", "Antes de...", saludos ni nombres que nadie conoce.
 2. **Prueba**: una frase con el dato que lo demuestra: un nombre, un lugar o una cifra.
-3. **Cómo fue**: de 2 a 4 frases, con objetos de la casa. Sin jerga, salvo una palabra del nicho.
+3. **Cómo fue**: con objetos de la casa. Sin jerga, salvo una palabra del nicho. En los cortos, de 2 a 4 frases. En los largos, por escalones: cada
+   uno cuenta algo más grave, más cercano o más raro que el anterior, y termina dejando una duda que contesta el siguiente.
 4. **Giro**: lo más fuerte que quedaba guardado, dicho de una, sin anunciarlo.
 5. **Pregunta** concreta, de sí o no, o A o B, que de verdad divida.
 6. **Cierre**: una de las firmas de abajo, copiada tal cual. Es lo último que se oye: ahí sale el logo. Nada detrás.
@@ -44,7 +44,24 @@ Va en todas las historias, menos en las de tragedia, donde bastan los hechos:
   cuatro o cinco palabras.
 - La sospecha la ponen el orden de los hechos y la pregunta, nunca un dato inventado. Si es coincidencia, se dice «qué casualidad» y ya.
 
+## Ganchos que más han retenido
+
+Son moldes: se llenan con la historia nueva, no se copian.
+
+- **La amenaza con condición**: «Si trabajas en [sitio], tu esperanza de vida cambia». Una regla fría que mete al que mira en la historia.
+- **Señalar lo que se ve**: «Esa nube de líneas que ve en la imagen no es un adorno». Va con una imagen rara desde el primer cuadro.
+- **La plata botada**: «¿Ha pagado por [cosa] que en realidad es gratis?».
+- **La película que ya es verdad**: «¿Se acuerda de las películas donde…? Pues ya no es Hollywood».
+- **El poderoso en lo suyo**: «¿Una empresa [de otro país] metida en el agua de Bogotá?». Nombre del poderoso y cosa cotidiana de aquí, en la misma frase.
+
+Los que menos retienen: empezar por el nombre de un programa o de un grupo que nadie conoce, definir una palabra, o «una herramienta gratis para…».
+
 ## Según la historia
+
+- **Lista** (de 3 a 5 repos, páginas o trucos que le devuelven el control): el gancho es lo que le están quitando o cobrando, no «los 5 mejores». Cada uno
+  se dice en dos frases: qué deja de pagar o de entregar, y qué hace. El mejor va de último y se avisa. Es lo que más guardan: que valga la pena volver.
+- **Una vida** (alguien con una obsesión y un final): el gancho es la contradicción («Le diagnosticaron esquizofrenia y construyó él solo un sistema
+  operativo»). Luego, qué quería, qué le costó y cómo terminó. Con respeto: se admira y duele. Sin moraleja.
 
 - **Mito y realidad** (aparatos, repos, hackeos, privacidad, promesas de moda): el gancho suelta la versión exagerada, la que la gente se cree o la
   que le venden: «Con este aparato cualquiera desbloquea su celular.» Una frase más dándole cuerda. Y se aterriza: «Mentira. Lo que hace de
@@ -82,6 +99,8 @@ groserías, ni burla, ni unirla al delito, a la estafa o a la desgracia que se c
 
 - Inti Net, ropa con criterio, link en bio
 - Esto es Inti Net: ropa para gente que piensa, link en bio
+- Inti Net: camisetas para gente que no es NPC, link en bio
+- Si usted tampoco traga entero, su ropa está en Inti Net, link en bio
 - Si usted también se hace estas preguntas, lo suyo es Inti Net, link en bio
 - Vístase como piensa: Inti Net, link en bio
 - Ultra serio: Esto es Inti Net
@@ -131,7 +150,7 @@ casino].` Que se encuentre buscándola en Google Imágenes. Empieza por el tipo:
   alguien escribiría en el buscador. Después, la pregunta del guion. Al final, de 3 a 5 hashtags del tema, ninguno genérico
   (#viral, #parati). Uno o dos emojis.
 
-## Ejemplos de voz, ritmo y largo (no copies las frases)
+## Ejemplos de voz y ritmo (no copies las frases ni el largo: son de los cortos)
 
 Uno **Serio**:
 

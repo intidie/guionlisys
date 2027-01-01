@@ -17,7 +17,7 @@ les fue a los que ya publicaste. También trabaja con un texto o una imagen que 
    pulsa **Dame ideas**.
 4. Pulsa **Crear guion** en la idea que te guste, o **Escribir el guion** para ir directo desde tu texto o imagen.
 
-El menú de la izquierda sigue el orden del trabajo: **Crear** (Ideas, Tier lists, Guiones), **Medir** (En vivo, Reels, Estadísticas, Pronóstico) y **Mejorar**
+El menú de la izquierda sigue el orden del trabajo: **Crear** (Ideas, Tier lists, En persona, Guiones), **Medir** (En vivo, Reels, Estadísticas, Pronóstico) y **Mejorar**
 (Estrategias, Lo aprendido).
 
 ## Los guiones
@@ -25,7 +25,7 @@ El menú de la izquierda sigue el orden del trabajo: **Crear** (Ideas, Tier list
 Crear uno tarda de medio minuto a dos, según lo cargadas que estén las IA gratuitas. El programa:
 
 1. **Investiga**: lee el artículo de la idea y busca en la web (con la clave de Groq; si falla, con la de Claude).
-2. **Escribe** tres versiones a la vez y se queda con la mejor, según [`guion.md`](guion.md): entre 75 y 105 palabras (menos de 30 segundos), gancho de 10, voz de parcero con malicia y groserías, pistas visuales entre
+2. **Escribe** tres versiones a la vez y se queda con la mejor, según [`guion.md`](guion.md): cerca de un minuto (o menos de 30 segundos, si lo eliges), gancho de 10, voz de parcero con malicia y groserías, pistas visuales entre
    `[ ]`, pregunta que divide y pie con palabras de búsqueda. Le pasa también tus mejores y peores reels.
 3. **Revisa** con reglas fijas (duración, gancho, cifras que no están en las fuentes, frases de robot, hashtags, cebo que
    Instagram castiga) y con otra IA, que busca afirmaciones sin respaldo. Lo que falla se corrige hasta dos veces.
@@ -54,6 +54,13 @@ cinco, de D a S. En **Guiones** sale con su tablero. De las personas se critica 
 
 Al abrirlo en deiLafe (o con **Copiar guion**) lleva una marca al terminar cada caso, como `[tier: D nombre]`. Ahí el video saca el tablero dos segundos y la imagen
 de ese caso cae en su puesto.
+
+### En persona
+
+Ideas para los videos que grabas tú, hablando a la cámara: qué decir, dónde pararte, qué prueba mostrar y qué preparar antes. Donde falta un dato tuyo deja el hueco para que lo
+pongas: no inventa lo que te pasó ni a quién le pasó.
+
+### Marcas para deiLafe
 
 Los demás guiones llevan `[golpe: palabra]` detrás de dos a cuatro palabras fuertes: ahí deiLafe las pone enormes, a toda la pantalla.
 
@@ -94,6 +101,11 @@ normal enseña desde el primer día; uno flojo espera una semana, porque aún pu
 **Lo que hacen tus mejores reels**, en **Estrategias**, compara los extremos, propone patrones y los comprueba con todos los reels: la IA marca cuáles los cumplen sin ver
 los números, y la cuenta la hace el programa. Se repite solo cuando entra uno nuevo entre los mejores, y la IA lo lee antes de buscar ideas y de
 escribir.
+
+### De los reels a la tienda
+
+**Estadísticas** muestra cuánta gente toca el enlace de tu perfil cada semana, frente a la anterior, y qué publicaste los mejores días. Instagram no dice desde qué reel llegó cada
+toque ni si compró.
 
 ### Avance y estrategias
 

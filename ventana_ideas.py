@@ -86,6 +86,8 @@ class Ideas(Page):
         saved = g.load_option("tono", "")
         self.tone = choice(foot, [AUTO, *guionista.TONOS], saved if saved in guionista.TONOS else AUTO, lambda c: g.save_option("tono", "" if c == AUTO else c))
         self.tone.pack(fill="x")
+        self.text(foot, "Largo", "muted", 12, padx=0, pady=(10, 4))
+        choice(foot, list(guionista.LARGOS), guionista.length(), lambda c: g.save_option("largo", c)).pack(fill="x")
         self.picture = ctk.CTkFrame(box, fg_color=C["raised"])
         self.thumb = ctk.CTkLabel(self.picture, text="")
         self.thumb.pack(side="left", padx=8, pady=8)

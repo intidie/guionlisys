@@ -14,6 +14,7 @@ import guionlisys as g
 import horas
 import instagram
 import pronostico
+import tienda
 from estadistica import MEDIDAS
 from estilo import C, Page, choice
 from pronostico import rough
@@ -113,6 +114,7 @@ class Stats(Page):
         self.results = g.load_results()
         self.reels = pronostico.ordered(self.results)
         self.fresh = sorted((r for r in self.results if r["reel"] and not r["oculto"] and instagram.recent(r) and r["datos"].get("vistas")), key=lambda r: r["fecha"])
+        self._store()
         self._hours()
         if few(self, self.reels):
             return
@@ -136,6 +138,22 @@ class Stats(Page):
             graficas.Chart(box, graficas.links(links), graficas.strips_height(links))
         self._numbers()
         self._paint()
+
+    def _store(self) -> None:
+        """Cuántos pasan de los reels a la tienda."""
+        if not (found := tienda.summary(self.results)):
+            return
+        box = self.card("Camino a la tienda", "Los últimos 7 días completos. Instagram cuenta los toques al enlace del perfil, no las compras, y no dice de qué reel vino cada uno.")
+        now, before = found["toques"], found["antes"]
+        change = "" if before is None else "igual que la semana anterior" if now == before else f"{before} la semana anterior"
+        rate = found["de_cada_100"]
+        self.tiles(box, [(instagram.number(found["visitas"], "vistas"), "visitas al perfil", "", "muted"), (instagram.number(now, "vistas"), "toques al enlace", change, "ok" if before is None or now >= before else "warn"),
+                         (f"{rate:.0f} de cada 100" if rate is not None else "—", "de los que entran al perfil tocan el enlace", "", "muted")])
+        self.text(box, "Los días con más toques, y lo que salió ese día o la víspera:", "muted", 12)
+        for day in found["mejores"]:
+            names = " y ".join(f"«{(r['gancho'] or r['titulo'])[:70]}»" for r in day["reels"]) or "ningún reel"
+            self.text(box, f"•  {day['dia'][8:]}/{day['dia'][5:7]}: {day['toques']} toques. {names}", pady=1)
+        self.row(box, pady=(0, 10))
 
     def _hours(self) -> None:
         people = horas.load()["conectados"]

@@ -24,7 +24,13 @@ import instagram
 import respaldo
 import tierlist
 
-MINIMO, MAXIMO = 65, 115     # palabras habladas: de 20 a 33 segundos. La gente ve unos 12
+#: Palabras habladas de cada largo. Medido en 133 reels: los de 55 a 85 segundos rinden casi el doble que los de menos de 45, y ninguno de menos de 40 se volvió viral.
+LARGO, CORTO = "Cerca de 1 minuto", "Menos de 30 s"
+LARGOS = {LARGO: (180, 255), CORTO: (65, 115)}
+PEDIDO = {LARGO: "El largo: entre 200 y 235 palabras habladas, contando la firma (de 60 a 70 segundos). Como es largo, no se puede caer: una sola historia en tres o cuatro "
+                 "escalones, y cada 35 o 40 palabras, un hecho que abra otra duda o suba la apuesta, sin anunciarlo («y ahí no acaba», «pero espere»). Más largo es más historia: "
+                 "escenas, pruebas y consecuencias del material; nunca relleno, ni repetir lo dicho, ni explicar lo obvio.",
+          CORTO: "El largo: entre 75 y 105 palabras habladas, contando la firma (de 22 a 30 segundos). Para acortar se quitan fechas, cargos, entidades y contexto; nunca la prueba ni el giro."}
 POR_SEGUNDO = 3.4            # medido en los audios de deiLafe
 ESPERA = 30                  # segundos por modelo: el que no ha contestado en ese tiempo suele estar colgado
 #: Escriben a la vez y se queda el mejor. Son los gratuitos con mejor voz, y responden en unos segundos.
@@ -56,7 +62,23 @@ EN_CONTRA = "EN CONTRA:"
 DESMENTIDO = re.compile(r"\b(?:mentiras?|fals[oa]s?|mitos?|puro (?:cuento|humo)|pura (?:carreta|mierda)|(?:en|la) realidad|no es cierto|no sirven?)\b")
 SIN_FUENTE = "Esto no sale en el material, quítalo o cámbialo por algo que sí"
 
+TIENDA = "👕 Ropa para gente que piensa: link en el perfil o inti-net.com"
+
 _turn = threading.Lock()  # de uno en uno: el límite gratuito es por minuto
+
+
+def length() -> str:
+    """El largo que eligió el usuario."""
+    saved = g.load_option("largo", LARGO)
+    return saved if saved in LARGOS else LARGO
+
+
+def with_store(caption: str, tone: str) -> str:
+    """El pie con la dirección de la tienda, antes de los hashtags. En las tragedias no va."""
+    if tone == "Ultra serio" or TIENDA.split()[-1] in caption:
+        return caption
+    before, mark, tags = caption.partition("#")
+    return f"{before.rstrip()}\n\n{TIENDA}\n\n{mark}{tags}".strip()
 
 
 def style() -> str:
@@ -155,7 +177,7 @@ def review(script: Dict[str, Any], material: str) -> List[str]:
     talk = without_clues(text)
     count, clues = spoken(text), re.findall(r"\[([^\]]*)\]", text)
     ranked = script.get("tier")
-    low, high = (tierlist.MINIMO, tierlist.MAXIMO) if ranked else (MINIMO, MAXIMO)
+    low, high = (tierlist.MINIMO, tierlist.MAXIMO) if ranked else LARGOS[length()]
     tags = re.findall(r"#\w+", script["pie"])
     least, most = GROSERIAS_POR_TONO[script["tono"]]
     if any(re.search(r"\b(no|sin|menos|cero|ningun[ao]?|quit\w+|evit\w+)\b.{0,40}\bgroser", r["regla"], re.I) for r in aprendizaje.rules()):
@@ -176,7 +198,7 @@ def review(script: Dict[str, Any], material: str) -> List[str]:
         (bool(other := OTRA_VOZ.search(talk)), f"Trate de «usted» y suene colombiano: cambie «{other.group(0) if other else ''}»"),
         (bool(CEBO.search(talk + script["pie"])), "Pide comentarios o likes a la fuerza, e Instagram lo castiga: haz una pregunta de verdad"),
         ("?" not in talk[len(talk) // 2:], "Falta la pregunta que pone a discutir, hacia el final"),
-        (len(clues) < 5, f"Tiene {len(clues)} pistas visuales entre [ ]: pon una cada una o dos frases"),
+        (len(clues) < (least_clues := 5 if count < 150 else 9), f"Tiene {len(clues)} pistas visuales entre [ ]: pon al menos {least_clues}, una cada una o dos frases"),
         (not re.match(r"[^\[]{0,140}\[", text), "La primera pista visual tiene que ir en la primera frase"),
         (not 3 <= len(tags) <= 5, f"El pie tiene {len(tags)} hashtags: deja de 3 a 5"),
         (cazador.plain(script["pie"].splitlines()[0]).startswith(cazador.plain(hook)), "La primera línea del pie repite el gancho: cámbiala"),
@@ -250,6 +272,7 @@ def parse_script(raw: str, tone: str = "", tiers: bool = False) -> Dict[str, Any
               "enfoque": data.get("enfoque") if data.get("enfoque") in analisis.ENFOQUES else "",
               **{k: str(data[k]).strip() for k in ("titulo", "guion", "pie")}, **({"tier": tierlist.parse(data)} if tiers else {})}
     script["guion"] = sign(script["guion"], script["tono"])
+    script["pie"] = script["pie"] and with_store(script["pie"], script["tono"])
     if not tiers and isinstance(data.get("golpes"), list):
         script["golpes"] = [" ".join(str(x).split()) for x in data["golpes"] if str(x).strip()][:4]
     if spoken(script["guion"]) < 45 or not script["pie"]:
@@ -304,7 +327,7 @@ def write(idea: str, link: str = "", image: str = "", on_step: Callable[[str], N
                + ("Es una teoría: lo documentado se afirma y lo demás va siempre como «dicen que», «la teoría es» o pregunta. No digas si es verdad o mentira.\n"
                   if theory else "")
                + ("El gancho suelta el mito exagerado, como en «Mito y realidad» de la guía, y antes de la mitad se cuenta cómo es de verdad.\n" if myth else "")
-               + (tierlist.REGLAS if tiers else "") + f"\n<material>\n{material['texto']}\n</material>\n\n"
+               + (tierlist.REGLAS if tiers else PEDIDO[length()] + "\n") + f"\n<material>\n{material['texto']}\n</material>\n\n"
                "Lo que más pesa en los resultados del usuario es que la gente no se vaya en los 3 primeros segundos. Antes de elegir, compara "
                "cada gancho con los de sus reels extraordinarios y con los que fracasaron.\n\n" + (f"El tono ya está elegido: {tone}. {VOZ[tone]}" if tone else "Elige el tono según "
                "el tema. " + " ".join(f"{name}: {voice}" for name, voice in VOZ.items())))
@@ -415,7 +438,7 @@ def loved(scripts: List[Dict[str, Any]]) -> str:
     """Los guiones que al usuario le encantaron, para que la IA vea cómo llevan la historia."""
     texts = [without_clues(s["guion"]) for s in scripts if s.get("gusta")][:QUERIDOS]
     return ("## Guiones que al usuario le encantaron\n\nFíjate en cómo dosifican la información y cómo dan la vuelta al final, y haz lo mismo con la historia nueva. No copies frases, y el "
-            "largo lo manda la guía de arriba.\n\n" + "\n\n".join(f"> {t}" for t in texts)) if texts else ""
+            "largo lo dice el pedido.\n\n" + "\n\n".join(f"> {t}" for t in texts)) if texts else ""
 
 
 def scripts_file() -> Path:

@@ -36,6 +36,8 @@ import pruebas
 import repetidos
 import respaldo
 import terminal
+import tienda
+import camara
 import tierlist
 
 REAL_PATHS = (g.ENV_FILE, g.DATA, g.ULTIMAS, g.HISTORIAL, g.CRITERIO, g.RESULTADOS)
@@ -76,6 +78,9 @@ class Tests(unittest.TestCase):
         self.addCleanup(p.stop)
         for key in (*g.KEYS, g.CLAUDE_KEY, g.INSTAGRAM):
             g.os.environ.pop(key, None)
+        p = mock.patch.object(guionista, "LARGO", guionista.CORTO)  # los guiones de estas pruebas son cortos
+        p.start()
+        self.addCleanup(p.stop)
         p = mock.patch.object(cuota, "DEILAFE", self.dir / "cupos.json")
         p.start()
         self.addCleanup(p.stop)
@@ -235,6 +240,13 @@ class Tests(unittest.TestCase):
         self.assertEqual(reels, [{"reel": "1", "pie": "La pecera", "tema": "La pecera", "enlace": "https://i/1", "video": "https://v/1", "hora": "2026-01-02T03:04:05+0000", "fecha": "2026-01-02",
                                   "datos": {"vistas": 9, "segundos": 8.3}},
                                  {"reel": "3", "pie": "", "tema": "", "enlace": "", "video": "", "hora": "", "fecha": "", "datos": {}}])
+        with mock.patch.object(requests, "get", get):  # los más nuevos, siempre; de los viejos, solo los que faltan
+            self.assertEqual([r["reel"] for r in instagram.fetch(token, 1)], ["1"])
+            self.assertEqual([r["reel"] for r in instagram.fetch(token, 1, known=set())], ["1", "3"])
+            self.assertEqual([r["reel"] for r in instagram.fetch(token, 1, known={"3"})], ["1"])
+        busy = instagram.insights
+        with mock.patch.object(requests, "get", get), mock.patch.object(instagram, "insights", lambda reel, t: busy(reel, t) if reel == "1" else exec("raise instagram.ApiError(4, 'x')", {"instagram": instagram})):
+            self.assertEqual([r["reel"] for r in instagram.fetch(token, 1, known=set())], ["1"])  # el viejo queda para la próxima
         calls.clear()
         with mock.patch.object(requests, "get", get):
             self.assertEqual(instagram.fetch(token, days=3), [])  # no hay nuevos: ni una consulta de números, y la cuenta ya se sabe
@@ -391,6 +403,90 @@ class Tests(unittest.TestCase):
     def script(self, **more):
         return {"ganchos": [self.HOOK, "Otro"], "titulo": "Su tele lo espía", "guion": self.TALK.replace("mierda", "nada").replace("nada", "mierda", 2),
                 "tono": "Humor", "enfoque": "desmentido", "pie": "Nadie leyó el contrato. 📺\n\n#tele #privacidad #vizio", **more}
+
+    def test_reels_from_before_the_account_had_an_audience_do_not_count(self):
+        quiet = [self.reel(n, 30, f"2025-01-{n + 1:02}", salto=50, segundos=5) for n in range(15)]
+        loud = [self.reel(100 + n, 3000 + n, f"2025-03-{n % 28 + 1:02}", salto=40, segundos=15) for n in range(40)]
+        results = instagram.merge([], quiet + loud)
+        usual = instagram.normal(results)
+        self.assertGreater(usual["vistas"], 2900)
+        self.assertGreater(usual["desde"], "2025-01-05")
+        self.assertLessEqual(usual["desde"], "2025-03-01")
+        self.assertFalse(instagram.teaches(next(r for r in results if r["reel"] == "0"), usual))
+        self.assertNotIn("0", {r["reel"] for r in analisis.mature(results)})
+        self.assertEqual(instagram.began(instagram.merge([], loud)), "")
+
+    def test_length_and_store_line_follow_the_user(self):
+        long = {"guion": self.HOOK + " " + "Lo supo y lo tapó [foto de una sala]. " * 40 + "¿Usted qué haría? " + "Fin. " * 6, "tono": "Serio"}
+        self.assertIn("palabras habladas", " ".join(guionista.review(guionista.parse_script(json.dumps(self.script(**long))), "")))
+        with mock.patch.object(guionista, "LARGO", "Cerca de 1 minuto"):
+            self.assertEqual(guionista.length(), "Cerca de 1 minuto")
+            self.assertEqual(guionista.review(guionista.parse_script(json.dumps(self.script(**long))), ""), [])
+            g.save_option("largo", guionista.CORTO)
+            self.assertEqual(guionista.length(), guionista.CORTO)
+        done = guionista.with_store("Pie.\n\n#a #b", "Humor")
+        self.assertEqual(done, f"Pie.\n\n{guionista.TIENDA}\n\n#a #b")
+        self.assertEqual(guionista.with_store(done, "Humor"), done)
+        self.assertEqual(guionista.with_store("Pie.\n\n#a #b", "Ultra serio"), "Pie.\n\n#a #b")
+
+    def test_store_clicks_by_day(self):
+        today = datetime.now().date()
+        asked = []
+
+        def call(path, token, **params):
+            asked.append(params)
+            return {"data": [{"name": "website_clicks", "total_value": {"value": 5}}, {"name": "profile_views", "total_value": {"value": 50}}]}
+
+        instagram.note(cuenta="77")
+        with mock.patch.object(instagram, "call", call):
+            tienda.remember("t")
+            self.assertEqual(len(asked), tienda.DIAS)
+            tienda.remember("t")
+            self.assertEqual(len(asked), tienda.DIAS + tienda.ABIERTOS)
+        found = tienda.summary(instagram.merge([], [self.reel(1, 900, f"{today}")]))
+        self.assertEqual((found["toques"], found["visitas"], found["antes"], found["de_cada_100"], len(found["mejores"])), (35, 350, 35, 10.0, 3))
+        before = tienda.load()
+        with mock.patch.object(instagram, "call", side_effect=instagram.ApiError(10, "no")):
+            tienda.remember("t")  # sin permiso, la lectura sigue
+        self.assertEqual(tienda.load(), before)
+        tienda.store_file().write_text("roto", encoding="utf-8")
+        self.assertEqual((tienda.load(), tienda.summary([])), ({}, {}))
+
+    def test_in_person_ideas_and_script(self):
+        self.with_keys()
+        idea = {"titulo": "Cómo nace", "gancho": "Esta camiseta salió de un espía", "historia": "El caso.", "lugar": "Taller", "mostrar": "La pantalla de serigrafía", "porque": "x", "tipo": camara.MARCA}
+        with mock.patch.object(requests, "post", return_value=reply(content=json.dumps({"ideas": [idea, {**idea, "titulo": "Dos"}, {"titulo": "sin nada"}]}))) as post:
+            self.assertEqual(len(camara.ideas(camara.MARCA, "tengo la malla", 2)), 2)
+            self.assertIn("tengo la malla", json.dumps(post.call_args.kwargs["json"], ensure_ascii=False))
+            self.assertEqual(camara.ideas(camara.MARCA, "", 2), [])  # las mismas no se repiten
+        parts = [{"momento": "Gancho", "decir": "Esta camiseta salió de un espía."}] + [{"momento": "Escalón", "decir": "Hacer una me cuesta [TU DATO: cuánto], y cada malla se pierde si la luz le pega mal un momento.",
+                 "plano": "De frente", "mostrar": "La malla"}] * 8 + [{"momento": "Pregunta", "decir": "¿Usted se la pondría sabiendo de dónde sale?"}]
+        good = json.dumps({"titulo": "Salió de un espía", "partes": parts, "preparar": ["La malla"], "pie": "Así se hace.\n\n#a #b #c"}, ensure_ascii=False)
+        with mock.patch.object(requests, "post", return_value=reply(content=good)) as post:
+            done = camara.write(camara.load()[0])
+            self.assertEqual(post.call_count, 1)  # de lo suyo no se busca nada en internet, y salió bien a la primera
+        self.assertEqual((done["avisos"], done["partes"][-1]["momento"]), ([], "Cierre"))
+        self.assertIn("Inti Net", done["partes"][-1]["decir"])
+        self.assertIn("inti-net.com", done["pie"])
+        self.assertIn("1. GANCHO\nEsta camiseta", camara.sheet(done))
+        camara.change(camara.load()[0], grabado=True)
+        self.assertTrue(camara.load()[0]["grabado"] and camara.load()[0]["guion"])
+        made_up = [{**idea, "tipo": kind, "historia": story, "gancho": hook} for kind, story, hook in (
+            (camara.VEEDURIA, "Revisé el SECOP y falta una firma.", "¿Quién firmó?"), (camara.VEEDURIA, "Un contrato a dedo.", "¿Quién firmó?"),
+            (camara.VEEDURIA, "Va a pedir el contrato.", "Nadie firmó"), ("Lo pruebo yo", "Conecté el router y salieron 400 avisos.", "Mire esto"))]
+        with self.assertRaises(ValueError):  # ni acusaciones ni pruebas que nadie ha hecho
+            camara.parse_ideas(json.dumps({"ideas": made_up}))
+        fine = {**idea, "tipo": camara.VEEDURIA, "historia": "Busca el presupuesto en el SECOP y lo lee.", "gancho": "¿Cuánto le cuesta a usted un operativo?"}
+        self.assertEqual(len(camara.parse_ideas(json.dumps({"ideas": [*made_up, fine]}))), 1)
+        bad = camara.parse_script(good.replace("Esta camiseta salió", "Hola, costó 48000 y salió"))
+        said = " ".join(camara.review(bad, "", True))
+        self.assertIn("TU DATO", said)
+        self.assertIn("saludando", said)
+        camara.remove(camara.load()[0])
+        self.assertEqual(len(camara.load()), 1)
+        camara.camera_file().write_text("roto", encoding="utf-8")
+        with self.assertRaises(g.GuionlisysError):
+            camara.load()
 
     def test_script_rules(self):
         def problems(material="", **more):
@@ -844,7 +940,7 @@ class Tests(unittest.TestCase):
 
     def test_brand_is_never_part_of_the_joke(self):
         text = "Pagaron 11.500 dólares. ¿Sí o no? Y si lo van a extorsionar en internet, que sea con Inti Net [logo de Inti Net]. Link en bio. Mándeselo a... [sin imagen]"
-        for tone, count in (("Humor", 4), ("Serio", 4), ("Ultra serio", 1)):
+        for tone, count in (("Humor", 6), ("Serio", 6), ("Ultra serio", 1)):
             allowed = guionista.signatures(tone)
             self.assertEqual(len(allowed), count)
             signed = guionista.sign(text, tone)

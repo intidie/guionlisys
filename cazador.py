@@ -52,7 +52,8 @@ VETAS = {
     INVESTIGACION: "lo que un poderoso hizo o tapó: quién salió herido, quién ganó plata y cómo lo escondieron. Acusa con nombre propio, con lo "
                    "que dice la fuente",
     REPOS: "un proyecto gratis de GitHub. El gancho es el mito, exagerado: lo que la gente cree que se puede hacer con él («Con esto cualquiera desbloquea su "
-           "celular»), sin nombrar el programa. Su nombre va en la premisa. En «tecnico», cómo lo logra; en «giro», la realidad: hasta dónde llega de "
+           "celular»), sin nombrar el programa. Si la fuente trae varios que sirven para lo mismo, mejor una lista de 3 a 5 que le devuelvan el control de algo que "
+           "hoy le cobran o le quitan. Su nombre va en la premisa. En «tecnico», cómo lo logra; en «giro», la realidad: hasta dónde llega de "
            "verdad y de qué sí hay que cuidarse. Nada de pasos para atacar a otros",
     FRAUDES: "una estafa, un robo, un impostor o un hackeo contado como una película: quién lo hizo, con qué truco absurdo de simple, cuánto se llevó y a "
              "quién dejó sin nada. El truco va en «tecnico», explicado con cosas de la casa. No sirve el anuncio de una falla, de un parche o de un robo "

@@ -11,13 +11,15 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from math import log2
 from statistics import median
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Set
 
 import guionlisys as g
 
 API = "https://graph.facebook.com/v27.0"
-REELS = 60    # los más nuevos: lo que funcionaba hace años ya no enseña mucho
+REELS = 60    # los que se releen siempre. Los más viejos ya casi no cambian: se leen una vez y quedan guardados
+PAGINAS = 20  # de cien publicaciones: por si la cuenta tiene miles
 DIAS = 7      # antes de una semana, un reel todavía está sumando vistas
+ARRANQUE = 10  # reels seguidos que se miran para saber desde cuándo la cuenta tiene público
 MINIMO = 5    # con menos reels no hay un «como siempre» con el que comparar
 CADA = timedelta(hours=12)
 RAPIDO = timedelta(minutes=15)  # los de los últimos días: son pocas consultas
@@ -129,32 +131,48 @@ def insights(reel: str, token: str) -> Dict[str, float]:
     return found
 
 
-def fetch(token: str, count: int = REELS, days: int = 0) -> List[Dict[str, Any]]:
-    """Los últimos reels, del más nuevo al más viejo, con sus números. Con ``days``, solo los de esos días: cuesta muy pocas consultas."""
+def fetch(token: str, count: int = REELS, days: int = 0, known: Set[str] | None = None) -> List[Dict[str, Any]]:
+    """Los últimos reels, del más nuevo al más viejo, con sus números. Con ``days``, solo los de esos días: cuesta muy pocas consultas.
+    Con ``known`` (los que ya están guardados), también todos los anteriores que falten."""
     user = str(stamp().get("cuenta") or "") if days else ""
     if not user:
         user = account(token)["id"]
         note(cuenta=user)
     reels: List[Dict[str, Any]] = []
     after: Dict[str, str] = {}
-    for _ in range(1 if days else 6):  # las fotos también cuentan en cada página
-        page = call(f"{user}/media", token, limit=20 if days else 50, **after,
+    for _ in range(1 if days else PAGINAS):  # las fotos también cuentan en cada página
+        page = call(f"{user}/media", token, limit=20 if days else 100, **after,
                     fields="id,caption,media_type,media_product_type,media_url,permalink,timestamp")
         reels += [m for m in page.get("data") or [] if m.get("media_product_type") == "REELS"]
         paging = page.get("paging") or {}
         cursor = (paging.get("cursors") or {}).get("after")
-        if len(reels) >= count or not cursor or not paging.get("next"):
+        if (known is None and len(reels) >= count) or not cursor or not paging.get("next"):
             break
         after = {"after": cursor}
     if days:
         since = f"{datetime.now(timezone.utc) - timedelta(days=days):%Y-%m-%dT%H:%M}"
         reels = [m for m in reels if str(m.get("timestamp") or "") >= since]
+    older = [] if known is None else [m for m in reels[count:] if str(m["id"]) not in known]
     reels = reels[:count]
     with ThreadPoolExecutor(6) as pool:
         numbers = list(pool.map(lambda m: insights(m["id"], token), reels))
+        for reel, found in zip(older, pool.map(lambda m: once(m["id"], token), older)):
+            if found is not None:
+                reels.append(reel)
+                numbers.append(found)
     return [{"reel": str(m["id"]), "pie": title_of(m.get("caption") or ""), "tema": topic_of(m.get("caption") or ""),
              "enlace": str(m.get("permalink") or ""), "video": str(m.get("media_url") or ""),  # la del video caduca: no se guarda
              "hora": str(m.get("timestamp") or ""), "fecha": str(m.get("timestamp") or "")[:10], "datos": n} for m, n in zip(reels, numbers)]
+
+
+def once(reel: str, token: str) -> Dict[str, float] | None:
+    """Los números de un reel viejo. None si Instagram no quiso darlos ahora: se intenta en la próxima lectura, sin perder los nuevos."""
+    try:
+        return insights(reel, token)
+    except Blocked:
+        raise
+    except g.GuionlisysError:
+        return None
 
 
 def check(token: str) -> str:
@@ -269,19 +287,31 @@ def recent(item: Dict[str, Any], today: str = "") -> bool:
 
 def teaches(item: Dict[str, Any], usual: Dict[str, float]) -> bool:
     """Si ya se puede aprender de él. Los de esta semana, solo si ya van mejor que lo normal: las vistas suben, no bajan."""
-    if item["oculto"]:
+    if item["oculto"] or item["reel"] and item["fecha"] < usual.get("desde", ""):
         return False
     if not recent(item):
         return True
     return item["datos"].get("vistas", 0) >= 0.35 * usual.get("vistas", float("inf")) and (strength(item, usual) or 0) >= ESCALONES[2]
 
 
-def normal(results: List[Dict[str, Any]]) -> Dict[str, float]:
-    """Lo habitual del usuario en cada medida: la mediana, que un reel viral no mueve. {} si hay pocos reels."""
-    data = [m for r in results if r["reel"] and not r["oculto"] and not recent(r) and (m := measures(r["datos"]))]
+def began(results: List[Dict[str, Any]]) -> str:
+    """La fecha en que la cuenta ya tenía público, o "" si siempre lo tuvo. Los reels de antes no los vio casi nadie: no dicen si gustaban."""
+    rows = sorted((r["fecha"], r["datos"]["vistas"]) for r in results if r["reel"] and not r["oculto"] and not recent(r) and r["datos"].get("vistas"))
+    if len(rows) < 4 * ARRANQUE:
+        return ""
+    low = median(views for _day, views in rows) / 3
+    first = next((n for n in range(len(rows) - ARRANQUE) if median(views for _day, views in rows[n:n + ARRANQUE]) >= low), 0)
+    return rows[first][0] if first else ""
+
+
+def normal(results: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Lo habitual del usuario en cada medida: la mediana, que un reel viral no mueve. {} si hay pocos reels.
+    «desde», si está, es desde cuándo cuentan."""
+    since = began(results)
+    data = [m for r in results if r["reel"] and not r["oculto"] and not recent(r) and r["fecha"] >= since and (m := measures(r["datos"]))]
     if len(data) < MINIMO:
         return {}
-    return {name: median(values) for name in PESOS if (values := [m[name] for m in data if name in m])}
+    return {**{name: median(values) for name in PESOS if (values := [m[name] for m in data if name in m])}, **({"desde": since} if since else {})}
 
 
 def strength(item: Dict[str, Any], usual: Dict[str, float]) -> float | None:
@@ -344,7 +374,7 @@ def diagnose(results: List[Dict[str, Any]]) -> Dict[str, Dict[str, List[str]]]:
     if not usual:
         return {}
     logs = {r["reel"]: {k: log2(max(v, 0.05)) for k, v in parts(r, usual).items()} for r in results
-            if r["reel"] and not r["oculto"] and not recent(r)}
+            if r["reel"] and not r["oculto"] and not recent(r) and r["fecha"] >= usual.get("desde", "")}
     middle = {k: median(v[k] for v in logs.values() if k in v) for k in PARTES if any(k in v for v in logs.values())}
     spread = {k: median(abs(v[k] - middle[k]) for v in logs.values() if k in v) or 1 for k in middle}
     found = {}
